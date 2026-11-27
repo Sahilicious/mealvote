@@ -1,10 +1,11 @@
 from django.conf import settings
 from django.contrib.auth.base_user import BaseUserManager
-from django.contrib.auth.models import PermissionsMixin
 from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import PermissionsMixin
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 
@@ -14,12 +15,16 @@ class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
         if not email:
             raise ValueError("An email address is required.")
-        user = self.model(email=self.normalize_email(email), **extra_fields)
+        normalized_email = self.normalize_email(email).strip().lower()
+        user = self.model(email=normalized_email, **extra_fields)
         user.set_password(password)
         user.save(using=self._db)
         return user
 
     def create_superuser(self, email, password=None, **extra_fields):
+        if extra_fields.get("role", "platform_admin") != "platform_admin":
+            raise ValueError("A superuser must have the platform administrator role.")
+        extra_fields["role"] = "platform_admin"
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
@@ -32,8 +37,10 @@ class UserManager(BaseUserManager):
 
 class User(AbstractBaseUser, PermissionsMixin):
     class Role(models.TextChoices):
+        PLATFORM_ADMIN = "platform_admin", "Platform administrator"
         CUSTOMER = "customer", "Customer"
         CANTEEN_OWNER = "canteen_owner", "Canteen owner"
+        CHEF = "chef", "Chef"
 
     full_name = models.CharField(max_length=180)
     email = models.EmailField(unique=True)
@@ -49,9 +56,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(role__in=("customer", "canteen_owner")),
+                condition=Q(role__in=("platform_admin", "customer", "canteen_owner", "chef")),
                 name="user_role_is_valid",
             ),
+            models.UniqueConstraint(Lower("email"), name="uniq_user_email_ci"),
         ]
 
     def __str__(self):
@@ -79,6 +87,7 @@ class CanteenMembership(models.Model):
     class Role(models.TextChoices):
         OWNER = "owner", "Owner"
         MANAGER = "manager", "Manager"
+        CHEF = "chef", "Chef"
         STAFF = "staff", "Staff"
 
     user = models.ForeignKey(
@@ -94,7 +103,7 @@ class CanteenMembership(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("user", "canteen"), name="uniq_canteen_membership"),
             models.CheckConstraint(
-                condition=Q(role__in=("owner", "manager", "staff")),
+                condition=Q(role__in=("owner", "manager", "chef", "staff")),
                 name="canteen_membership_role_valid",
             ),
         ]

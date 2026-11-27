@@ -65,8 +65,13 @@ Run commands from the repository root unless noted otherwise.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/v1/health/` | Public service health check |
-| POST | `/api/v1/auth/token/` | Obtain a JWT pair (Django users only) |
-| POST | `/api/v1/auth/token/refresh/` | Refresh a JWT access token |
+| POST | `/api/v1/auth/register/` | Register a customer account |
+| POST | `/api/v1/auth/login/` | Log in with email and password; returns access, refresh, and user profile |
+| POST | `/api/v1/auth/token/` | Backward-compatible alias for login |
+| POST | `/api/v1/auth/token/refresh/` | Refresh an access token (rotates and blacklists the old refresh token) |
+| POST | `/api/v1/auth/logout/` | Blacklist the submitted refresh token |
+| GET/PATCH | `/api/v1/auth/profile/` | Read or update the authenticated user's full name |
+| POST | `/api/v1/auth/change-password/` | Change password after confirming the current password |
 | GET | `/api/schema/` | OpenAPI schema |
 | GET | `/api/docs/` | Swagger UI |
 
@@ -75,6 +80,12 @@ Run commands from the repository root unless noted otherwise.
 The `meals` Django app owns the domain models. A `User` can own multiple `Canteen` records and can join canteens through `CanteenMembership` (one membership per user/canteen). Each canteen has one `DailyMenu` per date. A menu has four `MenuOption` rows, each linking a `Dish`; a `Vote` belongs to one menu, one of its options, and one customer. `MealFeedback` links a customer, dish, and canteen for a meal date.
 
 The database enforces uniqueness for email, membership, menu date, menu dish/order, one vote per customer/menu, and one feedback per customer/dish/date. Check constraints bound menu option positions to 1–4 and ratings to 1–5. PostgreSQL deferred triggers enforce exactly four options when a transaction commits; a vote trigger verifies option/menu consistency and the voting deadline. Create a menu and its four options in one transaction.
+
+## Authentication and authorization
+
+Registration always creates a `customer`; attempts to supply `role`, `is_staff`, or other privileged fields are rejected. Roles are `platform_admin`, `canteen_owner`, `chef`, and `customer`, stored on the backend user record. JWT permissions read that authenticated user role from the database and do not use a role supplied by the frontend. Canteen-owner permissions check the canteen's owner; chef permissions check for a `CanteenMembership` with the `chef` role. List endpoints must use `filter_canteen_queryset` (or equivalent queryset filtering) as object permissions alone do not scope list results.
+
+Logout blacklists the provided refresh token. Existing access tokens are stateless and remain usable until their 30-minute expiry; changing a password blacklists all outstanding refresh tokens.
 
 Run the model tests from `backend/` with `pytest`. The PostgreSQL user used by the test runner needs permission to create the temporary `test_mealvote` database. For local development, a PostgreSQL administrator can grant it with `ALTER ROLE mealvote CREATEDB;`; revoke it after testing with `ALTER ROLE mealvote NOCREATEDB;`. Alternatively, have the administrator create `test_mealvote` owned by `mealvote`, then run `pytest --reuse-db`.
 
