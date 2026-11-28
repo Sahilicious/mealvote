@@ -124,6 +124,46 @@ def cast_vote(*, menu_id, customer, menu_option):
     return vote, created, changed
 
 
+def _format_vote_results(menu, counts, *, now):
+    options = [
+        {
+            "option_id": option.pk,
+            "dish_id": option.dish_id,
+            "dish_name": option.dish.name,
+            "display_order": option.display_order,
+            "vote_count": counts.get(option.pk, 0),
+        }
+        for option in menu.options.all()
+    ]
+    total_vote_count = sum(option["vote_count"] for option in options)
+    highest_count = max((option["vote_count"] for option in options), default=0)
+    winning_options = (
+        [option for option in options if option["vote_count"] == highest_count]
+        if highest_count
+        else []
+    )
+    winner_status = (
+        "no_votes" if not total_vote_count else "tie" if len(winning_options) > 1 else "winner"
+    )
+    return {
+        "menu_id": menu.pk,
+        "canteen_id": menu.canteen_id,
+        "canteen_name": menu.canteen.name,
+        "menu_date": menu.menu_date,
+        "voting_deadline": menu.voting_deadline,
+        "menu_status": menu.status,
+        "voting_status": (
+            "open"
+            if menu.status == DailyMenu.Status.OPEN and menu.voting_deadline > now
+            else "closed"
+        ),
+        "total_vote_count": total_vote_count,
+        "options": options,
+        "winner_status": winner_status,
+        "winning_options": winning_options,
+    }
+
+
 def build_vote_results(menu):
     counts = dict(
         Vote.objects.filter(daily_menu=menu)
@@ -131,18 +171,23 @@ def build_vote_results(menu):
         .annotate(total=Count("id"))
         .values_list("menu_option_id", "total")
     )
-    return {
-        "menu_id": menu.pk,
-        "menu_date": menu.menu_date,
-        "voting_deadline": menu.voting_deadline,
-        "options": [
-            {
-                "option_id": option.pk,
-                "dish_id": option.dish_id,
-                "dish_name": option.dish.name,
-                "display_order": option.display_order,
-                "vote_count": counts.get(option.pk, 0),
-            }
-            for option in menu.options.select_related("dish").order_by("display_order", "id")
-        ],
-    }
+    return _format_vote_results(menu, counts, now=timezone.now())
+
+
+def build_vote_results_for_menus(menus):
+    menus = list(menus)
+    if not menus:
+        return []
+    counts_by_menu = {}
+    for menu_id, option_id, total in (
+        Vote.objects.filter(daily_menu_id__in=[menu.pk for menu in menus])
+        .values("daily_menu_id", "menu_option_id")
+        .annotate(total=Count("id"))
+        .values_list("daily_menu_id", "menu_option_id", "total")
+    ):
+        counts_by_menu.setdefault(menu_id, {})[option_id] = total
+    now = timezone.now()
+    return [
+        _format_vote_results(menu, counts_by_menu.get(menu.pk, {}), now=now)
+        for menu in menus
+    ]

@@ -259,7 +259,21 @@ class VoteResultOptionSerializer(serializers.Serializer):
 
 class VoteResultsSerializer(serializers.Serializer):
     menu_id = serializers.IntegerField()
+    canteen_id = serializers.IntegerField()
+    canteen_name = serializers.CharField()
     menu_date = serializers.DateField()
     voting_deadline = serializers.DateTimeField()
+    menu_status = serializers.CharField()
+    voting_status = serializers.ChoiceField(choices=("open", "closed"))
+    total_vote_count = serializers.IntegerField()
     options = VoteResultOptionSerializer(many=True)
+    winner_status = serializers.ChoiceField(choices=("winner", "tie", "no_votes"))
+    winning_options = VoteResultOptionSerializer(many=True)
+
+
+class ChefResultsPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = VoteResultsSerializer(many=True)
 

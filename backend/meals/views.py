@@ -1,7 +1,7 @@
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.filters import SearchFilter
@@ -18,6 +18,7 @@ from .menu_services import (
     MenuStateError,
     VotingRuleError,
     build_vote_results,
+    build_vote_results_for_menus,
     cast_vote,
     delete_daily_menu,
     manageable_daily_menus,
@@ -29,6 +30,7 @@ from .permissions import (
     CanViewCanteen,
     CanViewDailyMenu,
     CanViewVoteResults,
+    IsAssignedChef,
     IsCanteenOwner,
     IsCustomer,
     filter_canteen_queryset,
@@ -38,6 +40,7 @@ from .serializers import (
     CanteenSerializer,
     CanteenStatusSerializer,
     CastVoteSerializer,
+    ChefResultsPageSerializer,
     ChefAssignmentSerializer,
     ChangePasswordSerializer,
     CustomerRegistrationSerializer,
@@ -386,7 +389,7 @@ class MenuVoteResultsView(APIView):
     @extend_schema(responses={200: VoteResultsSerializer})
     def get(self, request, menu_id):
         menu = get_object_or_404(
-            DailyMenu.objects.select_related("canteen").filter(
+            DailyMenu.objects.select_related("canteen").prefetch_related("options__dish").filter(
                 status__in=(DailyMenu.Status.OPEN, DailyMenu.Status.CLOSED)
             ),
             pk=menu_id,
@@ -394,3 +397,42 @@ class MenuVoteResultsView(APIView):
         self.check_object_permissions(request, menu)
         results = build_vote_results(menu)
         return Response(VoteResultsSerializer(results).data)
+
+
+class ChefMenuResultsView(APIView):
+    permission_classes = [IsAssignedChef]
+    pagination_class = PageNumberPagination
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("date", str, description="Filter by menu date (YYYY-MM-DD)."),
+            OpenApiParameter("canteen_id", int, description="Filter to an assigned canteen."),
+        ],
+        responses={200: ChefResultsPageSerializer},
+    )
+    def get(self, request):
+        queryset = DailyMenu.objects.select_related("canteen").prefetch_related(
+            "options__dish"
+        ).filter(status__in=(DailyMenu.Status.OPEN, DailyMenu.Status.CLOSED))
+        queryset = filter_canteen_queryset(queryset, request.user, canteen_lookup="canteen")
+
+        if "date" in request.query_params:
+            menu_date = parse_date(request.query_params["date"])
+            if menu_date is None:
+                raise ValidationError({"date": "Use the YYYY-MM-DD date format."})
+            queryset = queryset.filter(menu_date=menu_date)
+        if "canteen_id" in request.query_params:
+            try:
+                canteen_id = int(request.query_params["canteen_id"])
+            except (TypeError, ValueError) as exc:
+                raise ValidationError({"canteen_id": "Enter a valid canteen ID."}) from exc
+            if canteen_id < 1:
+                raise ValidationError({"canteen_id": "Enter a valid canteen ID."})
+            queryset = queryset.filter(canteen_id=canteen_id)
+
+        queryset = queryset.order_by("-menu_date", "-id")
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        results = build_vote_results_for_menus(page)
+        serializer = VoteResultsSerializer(results, many=True)
+        return paginator.get_paginated_response(serializer.data)

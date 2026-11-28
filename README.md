@@ -1,6 +1,6 @@
 # MealVote
 
-MealVote is a full-stack foundation for a smart canteen meal planning and demand management system. This initial setup contains a Django REST API, PostgreSQL configuration, and a React/TypeScript landing page. Business features are not implemented yet.
+MealVote is a full-stack smart canteen meal planning and demand management system, with a Django REST API, PostgreSQL, and a React/TypeScript frontend.
 
 ## Architecture
 
@@ -84,6 +84,7 @@ Run commands from the repository root unless noted otherwise.
 | POST | `/api/v1/menus/{id}/votes/` | Cast or change the authenticated customer's vote |
 | GET | `/api/v1/menus/{id}/votes/me/` | Retrieve only the authenticated customer's vote |
 | GET | `/api/v1/menus/{id}/votes/results/` | View aggregate option totals when permitted |
+| GET | `/api/v1/chef/menus/results/` | Paginated assigned-canteen results for chefs; filter with `?date=YYYY-MM-DD` and `?canteen_id={id}` |
 | GET | `/api/schema/` | OpenAPI schema |
 | GET | `/api/docs/` | Swagger UI |
 
@@ -101,7 +102,7 @@ Logout blacklists the provided refresh token. Existing access tokens are statele
 
 Daily menus are created as drafts with exactly four distinct dish IDs in the `options` array. Owners may update or delete only their draft menus; publishing changes the existing status to `open`. Customers see only `open` or `closed` menus for active canteens, while assigned chefs can view menus for their canteens. Menu lists accept an optional `?date=YYYY-MM-DD` filter and are ordered by date and ID.
 
-Voting accepts `menu_option_id`. A customer's vote is created once and subsequent submissions update that same vote before the deadline. The database's unique customer/menu constraint and a transaction that locks the menu prevent concurrent requests from creating duplicate votes. Individual votes are only returned through the authenticated customer's `/votes/me/` endpoint. Results contain aggregate counts only; customers can view them after the voting deadline, while the canteen owner, assigned chefs, and platform administrators can view them for published menus.
+Voting accepts `menu_option_id`. A customer's vote is created once and subsequent submissions update that same vote before the deadline. The database's unique customer/menu constraint and a transaction that locks the menu prevent concurrent requests from creating duplicate votes. Individual votes are only returned through the authenticated customer's `/votes/me/` endpoint. Results contain aggregate counts only; customers can view them after the voting deadline, while the canteen owner, assigned chefs, and platform administrators can view them for published menus. Results include the total and per-option counts, voting state, and winner outcome (`winner`, `tie`, or `no_votes`). Tied options are returned in display order. The chef results dashboard only includes menus for assigned canteens (or all published menus for platform administrators) and supports date and authorized canteen filters.
 
 Run the model tests from `backend/` with `pytest`. The PostgreSQL user used by the test runner needs permission to create the temporary `test_mealvote` database. For local development, a PostgreSQL administrator can grant it with `ALTER ROLE mealvote CREATEDB;`; revoke it after testing with `ALTER ROLE mealvote NOCREATEDB;`. Alternatively, have the administrator create `test_mealvote` owned by `mealvote`, then run `pytest --reuse-db`.
 
