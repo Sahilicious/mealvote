@@ -7,7 +7,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .menu_services import update_daily_menu
-from .models import Canteen, CanteenMembership, DailyMenu, Dish, MenuOption, User, Vote
+from .models import Canteen, CanteenMembership, DailyMenu, Dish, MealFeedback, MenuOption, User, Vote
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -276,4 +276,49 @@ class ChefResultsPageSerializer(serializers.Serializer):
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
     results = VoteResultsSerializer(many=True)
+
+
+class MenuFeedbackWriteSerializer(serializers.Serializer):
+    menu_option_id = serializers.PrimaryKeyRelatedField(
+        source="menu_option",
+        queryset=MenuOption.objects.all(),
+    )
+    rating = serializers.IntegerField(min_value=1, max_value=5)
+    comment = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
+
+
+class MenuFeedbackUpdateSerializer(serializers.Serializer):
+    rating = serializers.IntegerField(min_value=1, max_value=5, required=False)
+    comment = serializers.CharField(max_length=2000, allow_blank=True, required=False)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("Provide a rating or comment to update.")
+        return attrs
+
+
+class MealFeedbackFilterSerializer(serializers.Serializer):
+    date = serializers.DateField(required=False)
+    rating = serializers.IntegerField(required=False, min_value=1, max_value=5)
+
+
+class MealFeedbackReadSerializer(serializers.ModelSerializer):
+    canteen_id = serializers.IntegerField(read_only=True)
+    canteen_name = serializers.CharField(source="canteen.name", read_only=True)
+    dish_id = serializers.IntegerField(read_only=True)
+    dish_name = serializers.CharField(source="dish.name", read_only=True)
+
+    class Meta:
+        model = MealFeedback
+        fields = (
+            "id",
+            "canteen_id",
+            "canteen_name",
+            "dish_id",
+            "dish_name",
+            "rating",
+            "comment",
+            "meal_date",
+        )
+        read_only_fields = fields
 

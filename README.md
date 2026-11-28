@@ -85,6 +85,9 @@ Run commands from the repository root unless noted otherwise.
 | GET | `/api/v1/menus/{id}/votes/me/` | Retrieve only the authenticated customer's vote |
 | GET | `/api/v1/menus/{id}/votes/results/` | View aggregate option totals when permitted |
 | GET | `/api/v1/chef/menus/results/` | Paginated assigned-canteen results for chefs; filter with `?date=YYYY-MM-DD` and `?canteen_id={id}` |
+| POST/PATCH | `/api/v1/menus/{id}/feedback/` | Submit feedback for the dish voted for, or edit the customer's existing feedback |
+| GET | `/api/v1/menus/{id}/feedback/me/` | Retrieve only the authenticated customer's feedback |
+| GET | `/api/v1/canteens/{id}/feedback/` | Paginated feedback for an owned/assigned canteen; filter by `date` and `rating` |
 | GET | `/api/schema/` | OpenAPI schema |
 | GET | `/api/docs/` | Swagger UI |
 
@@ -103,6 +106,8 @@ Logout blacklists the provided refresh token. Existing access tokens are statele
 Daily menus are created as drafts with exactly four distinct dish IDs in the `options` array. Owners may update or delete only their draft menus; publishing changes the existing status to `open`. Customers see only `open` or `closed` menus for active canteens, while assigned chefs can view menus for their canteens. Menu lists accept an optional `?date=YYYY-MM-DD` filter and are ordered by date and ID.
 
 Voting accepts `menu_option_id`. A customer's vote is created once and subsequent submissions update that same vote before the deadline. The database's unique customer/menu constraint and a transaction that locks the menu prevent concurrent requests from creating duplicate votes. Individual votes are only returned through the authenticated customer's `/votes/me/` endpoint. Results contain aggregate counts only; customers can view them after the voting deadline, while the canteen owner, assigned chefs, and platform administrators can view them for published menus. Results include the total and per-option counts, voting state, and winner outcome (`winner`, `tie`, or `no_votes`). Tied options are returned in display order. The chef results dashboard only includes menus for assigned canteens (or all published menus for platform administrators) and supports date and authorized canteen filters.
+
+Meal feedback is accepted only for a published menu after its meal date and only for the dish the customer voted for. Customers can retrieve and edit their own feedback; owners, assigned chefs, and platform administrators can list feedback for their permitted canteens. Feedback responses omit customer identity and email. Lists are paginated and ordered by meal date and ID, and accept optional `date` and `rating` filters. The existing database constraint permits one feedback row per customer, dish, and meal date, which also prevents duplicate feedback for the same menu option.
 
 Run the model tests from `backend/` with `pytest`. The PostgreSQL user used by the test runner needs permission to create the temporary `test_mealvote` database. For local development, a PostgreSQL administrator can grant it with `ALTER ROLE mealvote CREATEDB;`; revoke it after testing with `ALTER ROLE mealvote NOCREATEDB;`. Alternatively, have the administrator create `test_mealvote` owned by `mealvote`, then run `pytest --reuse-db`.
 

@@ -160,6 +160,17 @@ class CanViewVoteResults(BasePermission):
         )
 
 
+class CanManageCanteenFeedback(BasePermission):
+    message = "Canteen owner, assigned chef, or platform administrator access is required."
+
+    def has_permission(self, request, view):
+        return _authenticated_user(request) and request.user.role in (
+            User.Role.PLATFORM_ADMIN,
+            User.Role.CANTEEN_OWNER,
+            User.Role.CHEF,
+        )
+
+
 def filter_canteen_queryset(queryset, user, canteen_lookup="canteen"):
     """Scope list querysets as object permissions do not filter list endpoints."""
     if not user or not user.is_authenticated:

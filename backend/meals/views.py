@@ -3,7 +3,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, status
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.filters import SearchFilter
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -25,8 +25,10 @@ from .menu_services import (
     publish_daily_menu,
     visible_daily_menus,
 )
-from .models import Canteen, CanteenMembership, DailyMenu, User
+from .feedback_services import FeedbackRuleError, save_menu_feedback
+from .models import Canteen, CanteenMembership, DailyMenu, MealFeedback, User
 from .permissions import (
+    CanManageCanteenFeedback,
     CanViewCanteen,
     CanViewDailyMenu,
     CanViewVoteResults,
@@ -48,6 +50,10 @@ from .serializers import (
     DailyMenuWriteSerializer,
     EmailTokenObtainPairSerializer,
     LogoutSerializer,
+    MealFeedbackFilterSerializer,
+    MealFeedbackReadSerializer,
+    MenuFeedbackUpdateSerializer,
+    MenuFeedbackWriteSerializer,
     UserProfileSerializer,
     VoteReadSerializer,
     VoteResultsSerializer,
@@ -436,3 +442,95 @@ class ChefMenuResultsView(APIView):
         results = build_vote_results_for_menus(page)
         serializer = VoteResultsSerializer(results, many=True)
         return paginator.get_paginated_response(serializer.data)
+
+
+class MenuFeedbackView(APIView):
+    permission_classes = [IsCustomer]
+
+    @extend_schema(request=MenuFeedbackWriteSerializer, responses={200: MealFeedbackReadSerializer, 201: MealFeedbackReadSerializer})
+    def post(self, request, menu_id):
+        serializer = MenuFeedbackWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            feedback, created = save_menu_feedback(
+                menu_id=menu_id,
+                customer=request.user,
+                **serializer.validated_data,
+            )
+        except FeedbackRuleError as exc:
+            if exc.status_code == status.HTTP_404_NOT_FOUND:
+                raise NotFound(str(exc)) from exc
+            raise ValidationError({exc.field: str(exc)}) from exc
+        response_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response(MealFeedbackReadSerializer(feedback).data, status=response_status)
+
+    @extend_schema(request=MenuFeedbackUpdateSerializer, responses={200: MealFeedbackReadSerializer})
+    def patch(self, request, menu_id):
+        serializer = MenuFeedbackUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        try:
+            feedback, _created = save_menu_feedback(
+                menu_id=menu_id,
+                customer=request.user,
+                update_only=True,
+                **serializer.validated_data,
+            )
+        except FeedbackRuleError as exc:
+            if exc.status_code == status.HTTP_404_NOT_FOUND:
+                raise NotFound(str(exc)) from exc
+            raise ValidationError({exc.field: str(exc)}) from exc
+        return Response(MealFeedbackReadSerializer(feedback).data, status=status.HTTP_200_OK)
+
+
+class MenuMyFeedbackView(APIView):
+    permission_classes = [IsCustomer]
+
+    @extend_schema(responses={200: MealFeedbackReadSerializer})
+    def get(self, request, menu_id):
+        menu = get_object_or_404(
+            DailyMenu.objects.select_related("canteen").filter(
+                status__in=(DailyMenu.Status.OPEN, DailyMenu.Status.CLOSED)
+            ),
+            pk=menu_id,
+        )
+        vote = menu.votes.filter(customer=request.user).select_related("menu_option__dish").first()
+        if vote is None:
+            raise NotFound("You have not voted for this menu.")
+        feedback = get_object_or_404(
+            MealFeedback.objects.select_related("canteen", "dish"),
+            canteen=menu.canteen,
+            dish_id=vote.menu_option.dish_id,
+            customer=request.user,
+            meal_date=menu.menu_date,
+        )
+        return Response(MealFeedbackReadSerializer(feedback).data)
+
+
+class CanteenFeedbackListView(generics.ListAPIView):
+    permission_classes = [CanManageCanteenFeedback]
+    serializer_class = MealFeedbackReadSerializer
+    pagination_class = PageNumberPagination
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("date", str, description="Filter by meal date (YYYY-MM-DD)."),
+            OpenApiParameter("rating", int, description="Filter by rating from 1 to 5."),
+        ],
+        responses={200: MealFeedbackReadSerializer(many=True)},
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    def get_queryset(self):
+        canteen = get_object_or_404(
+            filter_canteen_queryset(Canteen.objects.all(), self.request.user),
+            pk=self.kwargs["canteen_id"],
+        )
+        filters = MealFeedbackFilterSerializer(data=self.request.query_params)
+        filters.is_valid(raise_exception=True)
+        queryset = MealFeedback.objects.select_related("canteen", "dish").filter(canteen=canteen)
+        if "date" in filters.validated_data:
+            queryset = queryset.filter(meal_date=filters.validated_data["date"])
+        if "rating" in filters.validated_data:
+            queryset = queryset.filter(rating=filters.validated_data["rating"])
+        return queryset.order_by("-meal_date", "-id")
