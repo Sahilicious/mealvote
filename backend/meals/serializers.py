@@ -2,10 +2,12 @@ import re
 
 from django.contrib.auth.password_validation import validate_password
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .models import Canteen, CanteenMembership, User
+from .menu_services import update_daily_menu
+from .models import Canteen, CanteenMembership, DailyMenu, Dish, MenuOption, User
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -153,4 +155,78 @@ class CanteenMemberSerializer(serializers.ModelSerializer):
         model = CanteenMembership
         fields = ("id", "user_id", "full_name", "email", "role", "created_at")
         read_only_fields = fields
+
+
+class MenuOptionReadSerializer(serializers.ModelSerializer):
+    dish_name = serializers.CharField(source="dish.name", read_only=True)
+
+    class Meta:
+        model = MenuOption
+        fields = ("id", "dish", "dish_name", "display_order")
+        read_only_fields = fields
+
+
+class DailyMenuReadSerializer(serializers.ModelSerializer):
+    canteen_name = serializers.CharField(source="canteen.name", read_only=True)
+    options = MenuOptionReadSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = DailyMenu
+        fields = (
+            "id",
+            "canteen",
+            "canteen_name",
+            "menu_date",
+            "voting_deadline",
+            "status",
+            "created_at",
+            "options",
+        )
+        read_only_fields = fields
+
+
+class DailyMenuWriteSerializer(serializers.ModelSerializer):
+    options = serializers.PrimaryKeyRelatedField(
+        many=True,
+        queryset=Dish.objects.all(),
+        write_only=True,
+        required=True,
+    )
+
+    class Meta:
+        model = DailyMenu
+        fields = ("menu_date", "voting_deadline", "options")
+
+    def validate_menu_date(self, value):
+        if value < timezone.localdate():
+            raise serializers.ValidationError("Menu date cannot be in the past.")
+        return value
+
+    def validate_voting_deadline(self, value):
+        if value <= timezone.now():
+            raise serializers.ValidationError("Voting deadline must be in the future.")
+        return value
+
+    def validate_options(self, dishes):
+        if len(dishes) != 4:
+            raise serializers.ValidationError("A daily menu must contain exactly four dishes.")
+        dish_ids = [dish.pk for dish in dishes]
+        if len(set(dish_ids)) != 4:
+            raise serializers.ValidationError("A dish cannot appear more than once in a menu.")
+        return dishes
+
+    @transaction.atomic
+    def create(self, validated_data):
+        dishes = validated_data.pop("options")
+        menu = DailyMenu.objects.create(**validated_data)
+        MenuOption.objects.bulk_create(
+            [
+                MenuOption(daily_menu=menu, dish=dish, display_order=index)
+                for index, dish in enumerate(dishes, start=1)
+            ]
+        )
+        return menu
+
+    def update(self, instance, validated_data):
+        return update_daily_menu(instance, validated_data)
 

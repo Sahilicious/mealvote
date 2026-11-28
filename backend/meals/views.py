@@ -1,7 +1,9 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.filters import SearchFilter
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -12,8 +14,15 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Canteen, CanteenMembership, User
-from .permissions import CanViewCanteen, IsCanteenOwner, filter_canteen_queryset
+from .menu_services import (
+    MenuStateError,
+    delete_daily_menu,
+    manageable_daily_menus,
+    publish_daily_menu,
+    visible_daily_menus,
+)
+from .models import Canteen, CanteenMembership, DailyMenu, User
+from .permissions import CanViewCanteen, CanViewDailyMenu, IsCanteenOwner, filter_canteen_queryset
 from .serializers import (
     CanteenMemberSerializer,
     CanteenSerializer,
@@ -21,10 +30,28 @@ from .serializers import (
     ChefAssignmentSerializer,
     ChangePasswordSerializer,
     CustomerRegistrationSerializer,
+    DailyMenuReadSerializer,
+    DailyMenuWriteSerializer,
     EmailTokenObtainPairSerializer,
     LogoutSerializer,
     UserProfileSerializer,
 )
+
+
+class MenuStateConflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "This menu operation is not allowed in the menu's current state."
+    default_code = "menu_state_conflict"
+
+
+def _raise_menu_integrity_error(exc):
+    cause = getattr(exc, "__cause__", None)
+    constraint_name = getattr(getattr(cause, "diag", None), "constraint_name", None)
+    if constraint_name == "uniq_canteen_menu_date":
+        raise ValidationError({"menu_date": "A menu already exists for this canteen and date."}) from exc
+    if constraint_name == "mealvote_daily_menu_exactly_four":
+        raise ValidationError({"options": "A menu must contain exactly four distinct dishes."}) from exc
+    raise exc
 
 
 class CustomerRegistrationView(generics.CreateAPIView):
@@ -197,3 +224,108 @@ class CanteenMemberListView(generics.ListAPIView):
             .filter(canteen=self.get_canteen())
             .order_by("id")
         )
+
+
+class CanteenDailyMenuListCreateView(generics.ListCreateAPIView):
+    serializer_class = DailyMenuReadSerializer
+    pagination_class = PageNumberPagination
+
+    def get_permissions(self):
+        permission_class = IsCanteenOwner if self.request.method == "POST" else CanViewCanteen
+        return [permission_class()]
+
+    def get_canteen(self):
+        canteen = get_object_or_404(Canteen, pk=self.kwargs["canteen_id"])
+        self.check_object_permissions(self.request, canteen)
+        return canteen
+
+    def get_queryset(self):
+        canteen = self.get_canteen()
+        queryset = visible_daily_menus(self.request.user).filter(canteen=canteen)
+        if "date" in self.request.query_params:
+            menu_date = parse_date(self.request.query_params["date"])
+            if menu_date is None:
+                raise ValidationError({"date": "Use the YYYY-MM-DD date format."})
+            queryset = queryset.filter(menu_date=menu_date)
+        return queryset.order_by("-menu_date", "-id")
+
+    @extend_schema(request=DailyMenuWriteSerializer, responses={201: DailyMenuReadSerializer})
+    def create(self, request, *args, **kwargs):
+        canteen = self.get_canteen()
+        serializer = DailyMenuWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            menu = serializer.save(canteen=canteen)
+        except IntegrityError as exc:
+            _raise_menu_integrity_error(exc)
+        return Response(DailyMenuReadSerializer(menu).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(responses={200: DailyMenuReadSerializer(many=True)})
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
+
+
+class DailyMenuDetailView(APIView):
+    serializer_class = DailyMenuReadSerializer
+
+    def get_permissions(self):
+        permission_class = (
+            CanViewDailyMenu
+            if self.request.method in ("GET", "HEAD", "OPTIONS")
+            else IsCanteenOwner
+        )
+        return [permission_class()]
+
+    def get_menu(self):
+        queryset = (
+            visible_daily_menus(self.request.user)
+            if self.request.method == "GET"
+            else manageable_daily_menus(self.request.user)
+        )
+        menu = get_object_or_404(queryset, pk=self.kwargs["menu_id"])
+        self.check_object_permissions(self.request, menu)
+        return menu
+
+    @extend_schema(responses={200: DailyMenuReadSerializer})
+    def get(self, request, menu_id):
+        menu = self.get_menu()
+        return Response(DailyMenuReadSerializer(menu).data)
+
+    @extend_schema(request=DailyMenuWriteSerializer, responses={200: DailyMenuReadSerializer})
+    def patch(self, request, menu_id):
+        menu = self.get_menu()
+        if menu.status != DailyMenu.Status.DRAFT or menu.votes.exists():
+            raise MenuStateConflict("Only draft menus without votes can be updated.")
+        serializer = DailyMenuWriteSerializer(menu, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        try:
+            menu = serializer.save()
+        except MenuStateError as exc:
+            raise MenuStateConflict(str(exc)) from exc
+        except IntegrityError as exc:
+            _raise_menu_integrity_error(exc)
+        return Response(DailyMenuReadSerializer(menu).data, status=status.HTTP_200_OK)
+
+    @extend_schema(request=None, responses={204: None})
+    def delete(self, request, menu_id):
+        menu = self.get_menu()
+        try:
+            delete_daily_menu(menu)
+        except MenuStateError as exc:
+            raise MenuStateConflict(str(exc)) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DailyMenuPublishView(APIView):
+    permission_classes = [IsCanteenOwner]
+    serializer_class = DailyMenuReadSerializer
+
+    @extend_schema(request=None, responses={200: DailyMenuReadSerializer})
+    def post(self, request, menu_id):
+        menu = get_object_or_404(manageable_daily_menus(request.user), pk=menu_id)
+        self.check_object_permissions(request, menu)
+        try:
+            menu = publish_daily_menu(menu)
+        except MenuStateError as exc:
+            raise MenuStateConflict(str(exc)) from exc
+        return Response(DailyMenuReadSerializer(menu).data, status=status.HTTP_200_OK)

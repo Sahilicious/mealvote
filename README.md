@@ -78,6 +78,9 @@ Run commands from the repository root unless noted otherwise.
 | POST | `/api/v1/canteens/{id}/chefs/` | Assign an active chef using `chef_id` |
 | DELETE | `/api/v1/canteens/{id}/chefs/{chef_id}/` | Remove an assigned chef |
 | GET | `/api/v1/canteens/{id}/members/` | List paginated canteen memberships (owner/admin) |
+| GET/POST | `/api/v1/canteens/{id}/menus/` | List menus or create a four-dish draft menu |
+| GET/PATCH/DELETE | `/api/v1/menus/{id}/` | View, update a draft, or delete a permitted menu |
+| POST | `/api/v1/menus/{id}/publish/` | Publish a draft menu for voting |
 | GET | `/api/schema/` | OpenAPI schema |
 | GET | `/api/docs/` | Swagger UI |
 
@@ -92,6 +95,8 @@ The database enforces uniqueness for email, membership, menu date, menu dish/ord
 Registration always creates a `customer`; attempts to supply `role`, `is_staff`, or other privileged fields are rejected. Roles are `platform_admin`, `canteen_owner`, `chef`, and `customer`, stored on the backend user record. JWT permissions read that authenticated user role from the database and do not use a role supplied by the frontend. Canteen-owner permissions check the canteen's owner; chef permissions check for a `CanteenMembership` with the `chef` role. List endpoints must use `filter_canteen_queryset` (or equivalent queryset filtering) as object permissions alone do not scope list results.
 
 Logout blacklists the provided refresh token. Existing access tokens are stateless and remain usable until their 30-minute expiry; changing a password blacklists all outstanding refresh tokens.
+
+Daily menus are created as drafts with exactly four distinct dish IDs in the `options` array. Owners may update or delete only their draft menus; publishing changes the existing status to `open`. Customers see only `open` or `closed` menus for active canteens, while assigned chefs can view menus for their canteens. Menu lists accept an optional `?date=YYYY-MM-DD` filter and are ordered by date and ID.
 
 Run the model tests from `backend/` with `pytest`. The PostgreSQL user used by the test runner needs permission to create the temporary `test_mealvote` database. For local development, a PostgreSQL administrator can grant it with `ALTER ROLE mealvote CREATEDB;`; revoke it after testing with `ALTER ROLE mealvote NOCREATEDB;`. Alternatively, have the administrator create `test_mealvote` owned by `mealvote`, then run `pytest --reuse-db`.
 
