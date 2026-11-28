@@ -1,7 +1,8 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { authTokens } from './authTokens';
 
-const baseURL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1';
+const baseURL = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8000/api/v1' : '');
+if (!baseURL) throw new Error('VITE_API_BASE_URL must be configured for production.');
 
 export const api = axios.create({
   baseURL: baseURL.replace(/\/$/, ''),

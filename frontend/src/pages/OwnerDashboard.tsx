@@ -66,7 +66,7 @@ export default function OwnerDashboard({ isAdmin = false }: { isAdmin?: boolean 
         <Button type="submit" className="self-end">Search</Button>
       </form>
       {loading ? <Spinner label="Loading canteens…" /> : canteens?.results.length ? <>
-        <div className="flex gap-2 overflow-x-auto pb-2">{canteens.results.map((canteen) => <button type="button" key={canteen.id} onClick={() => setSelectedId(canteen.id)} className={`min-w-52 rounded-xl border px-4 py-3 text-left ${selectedId === canteen.id ? 'border-leaf bg-[#f3f7ef]' : 'border-stone-200 hover:border-leaf/40'}`}><span className="block truncate text-sm font-semibold">{canteen.name}</span><span className="mt-1 block text-xs text-stone-500">{canteen.address}</span></button>)}</div>
+        <div className="flex gap-2 overflow-x-auto pb-2">{canteens.results.map((canteen) => <button type="button" key={canteen.id} onClick={() => setSelectedId(canteen.id)} aria-pressed={selectedId === canteen.id} className={`min-w-52 rounded-xl border px-4 py-3 text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${selectedId === canteen.id ? 'border-leaf bg-[#dcfce7]' : 'border-stone-200 hover:border-leaf/40'}`}><span className="block truncate text-sm font-semibold">{canteen.name}</span><span className="mt-1 block text-xs text-stone-500">{canteen.address}</span></button>)}</div>
         <PageControls data={canteens} current={pageNumber} onChange={setPageNumber} />
       </> : <p className="py-6 text-sm text-stone-500">No canteens found. Create one to get started.</p>}
     </Card>
@@ -171,7 +171,7 @@ function CanteenWorkspace({ canteen, onChanged }: { canteen: Canteen; onChanged:
       </div>
       <div className="space-y-6">
         <Card><SectionHeading title="Daily menus" description="Draft, edit, and publish a four-option menu." action={<Button onClick={() => setEditing(editing ? null : ({} as DailyMenu))}>{editing ? 'Close menu form' : 'Create menu'}</Button>} />
-          {editing && <div className="mb-5 rounded-xl bg-stone-50 p-4"><MenuForm canteenId={canteen.id} menu={editing.id ? editing : null} onCancel={() => setEditing(null)} onSaved={async () => { setEditing(null); setMessage('Menu saved as a draft.'); await reload(); }} /></div>}
+          {editing && <div className="card-enter mb-5 rounded-xl bg-stone-50 p-4"><MenuForm canteenId={canteen.id} menu={editing.id ? editing : null} onCancel={() => setEditing(null)} onSaved={async () => { setEditing(null); setMessage('Menu saved as a draft.'); await reload(); }} /></div>}
           {loading ? <Spinner label="Loading menus…" /> : menus?.results.length ? <><div className="space-y-3">{menus.results.map((menu) => <article key={menu.id} className="rounded-xl border border-stone-200 p-4">
             <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">{displayDate(menu.menu_date)}</h3><p className="mt-1 text-xs text-stone-500">Voting deadline: {displayDateTime(menu.voting_deadline)}</p></div><Badge tone={menu.status === 'open' ? 'green' : menu.status === 'draft' ? 'amber' : 'neutral'}>{menu.status}</Badge></div>
             <div className="mt-3 flex flex-wrap gap-2">{menu.options.map((option) => <span key={option.id} className="rounded-lg bg-stone-100 px-2.5 py-1.5 text-xs">{option.dish_name} <span className="text-stone-400">(ID {option.dish})</span></span>)}</div>

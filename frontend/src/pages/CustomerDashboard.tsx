@@ -60,7 +60,7 @@ export default function CustomerDashboard() {
       {error && <div className="mt-4"><Notice>{error}</Notice></div>}
       {loading ? <Spinner label="Loading canteens…" /> : canteens?.results.length ? <>
         <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {canteens.results.map((canteen) => <button type="button" key={canteen.id} onClick={() => { setSelected(String(canteen.id)); setMenuPage(1); }} className={`rounded-xl border p-4 text-left transition ${selected === String(canteen.id) ? 'border-leaf bg-[#f3f7ef] ring-2 ring-leaf/10' : 'border-stone-200 bg-white hover:border-leaf/40'}`}>
+          {canteens.results.map((canteen) => <button type="button" key={canteen.id} onClick={() => { setSelected(String(canteen.id)); setMenuPage(1); }} aria-pressed={selected === String(canteen.id)} className={`rounded-xl border p-4 text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${selected === String(canteen.id) ? 'border-leaf bg-[#dcfce7] ring-2 ring-leaf/10' : 'border-stone-200 bg-white hover:border-leaf/40'}`}>
             <span className="flex items-start justify-between gap-3"><span className="font-semibold">{canteen.name}</span><span aria-hidden="true" className="text-leaf">{selected === String(canteen.id) ? '●' : '○'}</span></span>
             <span className="mt-2 block text-sm text-stone-600">{canteen.description || 'Serving the local community.'}</span>
             <span className="mt-3 block text-xs text-stone-500">{canteen.address}</span>
@@ -144,7 +144,7 @@ function CustomerMenuCard({ menu }: { menu: DailyMenu }) {
     </div>
     {loading ? <Spinner label="Loading your vote…" /> : <>
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        {menu.options.map((option) => <label key={option.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${selection === option.id ? 'border-leaf bg-[#f3f7ef]' : 'border-stone-200 hover:border-leaf/40'} ${voteClosed ? 'cursor-default' : ''}`}>
+        {menu.options.map((option) => <label key={option.id} data-selected={selection === option.id} className={`vote-option flex cursor-pointer items-center gap-3 rounded-xl border p-4 ${selection === option.id ? 'border-leaf bg-[#dcfce7]' : 'border-stone-200 hover:border-leaf/40'} ${voteClosed ? 'cursor-default' : ''}`}>
           <input type="radio" name={`menu-${menu.id}`} value={option.id} checked={selection === option.id} disabled={voteClosed} onChange={() => setSelection(option.id)} className="h-4 w-4 accent-leaf" />
           <span className="min-w-0 flex-1"><span className="block font-medium">{option.dish_name}</span><span className="mt-0.5 block text-xs text-stone-500">Option {option.display_order}</span></span>
           {vote?.menu_option_id === option.id && <Badge tone="green">Your vote</Badge>}
@@ -157,7 +157,7 @@ function CustomerMenuCard({ menu }: { menu: DailyMenu }) {
       {results && <div className="mt-6 rounded-xl bg-stone-50 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3"><h4 className="font-semibold">Community results</h4><Badge tone={results.winner_status === 'winner' ? 'green' : results.winner_status === 'tie' ? 'amber' : 'neutral'}>{results.winner_status.replace('_', ' ')}</Badge></div>
         <p className="mt-1 text-xs text-stone-500">{results.total_vote_count} total votes</p>
-        <div className="mt-3 space-y-2">{results.options.map((option) => <div key={option.option_id} className="flex items-center justify-between gap-3 text-sm"><span>{option.dish_name}{results.winning_options.some((winner) => winner.option_id === option.option_id) && results.winner_status !== 'no_votes' ? <span className="ml-2 text-xs font-semibold text-leaf">{results.winner_status === 'tie' ? 'Tied option' : 'Winner'}</span> : null}</span><span className="font-semibold tabular-nums">{option.vote_count}</span></div>)}</div>
+        <div className="mt-3 space-y-2">{results.options.map((option) => { const isWinner = results.winning_options.some((winner) => winner.option_id === option.option_id) && results.winner_status !== 'no_votes'; return <div key={option.option_id} className={`flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm ${isWinner ? 'winner-highlight bg-white font-medium' : ''}`}><span>{option.dish_name}{isWinner ? <span className="ml-2 text-xs font-semibold text-leaf">{results.winner_status === 'tie' ? 'Tied option' : 'Winner'}</span> : null}</span><span className="font-semibold tabular-nums">{option.vote_count}</span></div>; })}</div>
       </div>}
       {voteClosed && !results && !error && <p className="mt-5 rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">Aggregate results will appear here when the backend makes them available.</p>}
       {pastMeal && vote && <div className="mt-6 border-t border-stone-200 pt-5">

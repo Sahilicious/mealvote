@@ -4,10 +4,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#1e2a23',
-        leaf: '#2f6848',
-        cream: '#f8f7f3',
-        citrus: '#d8eb9b',
+        ink: '#334155',
+        leaf: '#166534',
+        accent: '#22c55e',
+        cream: '#fffbeb',
+        citrus: '#22c55e',
       },
       fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
     },

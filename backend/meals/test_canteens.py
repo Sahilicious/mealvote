@@ -193,6 +193,14 @@ class CanteenManagementApiTests(TestCase):
         self.authenticate(self.chef)
         self.assertEqual(self.client.get(detail_url).status_code, 404)
 
+    def test_chef_assignment_routes_reject_the_other_routes_method(self):
+        self.authenticate(self.owner)
+        base_url = f"/api/v1/canteens/{self.canteen.pk}/chefs/"
+        chef_url = f"{base_url}{self.chef.pk}/"
+
+        self.assertEqual(self.client.delete(base_url).status_code, 405)
+        self.assertEqual(self.client.post(chef_url, {"chef_id": self.chef.pk}, format="json").status_code, 405)
+
     def test_cannot_assign_non_chef_and_only_owner_can_manage_members(self):
         self.authenticate(self.owner)
         invalid_assignment = self.client.post(

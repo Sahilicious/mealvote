@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui';
+import MealVoteLogo from '../components/MealVoteLogo';
 
 export default function AppLayout() {
   const { user, signOut } = useAuth();
@@ -10,8 +11,7 @@ export default function AppLayout() {
     <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
         <Link to={home} className="flex items-center gap-2.5" aria-label="MealVote dashboard">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-leaf font-bold text-white">M</span>
-          <span className="font-semibold tracking-tight">MealVote</span>
+          <MealVoteLogo />
           <span className="hidden rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600 sm:inline">{title}</span>
         </Link>
         <div className="flex items-center gap-3">
@@ -20,7 +20,7 @@ export default function AppLayout() {
         </div>
       </div>
       <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2 sm:px-6 lg:px-8" aria-label="Main navigation">
-        <NavLink to={home} className={({ isActive }) => `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-[#edf4e9] text-leaf' : 'text-stone-600 hover:bg-stone-100'}`}>Overview</NavLink>
+        <NavLink to={home} className={({ isActive }) => `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${isActive ? 'bg-[#dcfce7] text-leaf' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'}`}>Overview</NavLink>
       </nav>
     </header>
     <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-9 lg:px-8"><Outlet /></main>

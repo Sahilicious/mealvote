@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getErrorMessage } from '../utils/errors';
 import { Button, Card, Field, Notice, Spinner } from '../components/ui';
+import MealVoteLogo from '../components/MealVoteLogo';
 
 export default function LoginPage() {
   const { user, loading, signIn } = useAuth();
@@ -38,7 +39,7 @@ export default function LoginPage() {
 export function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return <main className="grid min-h-screen place-items-center bg-cream px-4 py-10">
     <Card className="w-full max-w-md p-7 sm:p-9">
-      <Link to="/" className="mb-8 inline-flex items-center gap-2 font-semibold"><span className="grid h-9 w-9 place-items-center rounded-xl bg-leaf text-white">M</span>MealVote</Link>
+      <Link to="/" className="mb-8 inline-flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2" aria-label="MealVote home"><MealVoteLogo /></Link>
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1><p className="mb-6 mt-2 text-sm leading-6 text-stone-500">{subtitle}</p>
       {children}
     </Card>

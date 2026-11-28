@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import datetime, time, timedelta
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
@@ -96,6 +97,10 @@ class Command(BaseCommand):
         return
 
     def handle(self, *args, **options):
+        if not settings.MEALVOTE_ALLOW_DEMO_SEED:
+            raise CommandError(
+                "Demo seeding is disabled. Set MEALVOTE_ALLOW_DEMO_SEED=true only for a disposable or demo database."
+            )
         self.counts = defaultdict(lambda: {"created": 0, "existing": 0})
         self.changed_votes = 0
         self.users = {}

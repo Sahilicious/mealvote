@@ -3,7 +3,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.filters import SearchFilter
@@ -34,6 +34,7 @@ from .menu_services import (
 )
 from .feedback_services import FeedbackRuleError, save_menu_feedback
 from .analytics_services import build_canteen_analytics
+from .throttles import LoginRateThrottle, RegistrationRateThrottle
 from .models import Canteen, CanteenMembership, DailyMenu, MealFeedback, MenuOption, User
 from .permissions import (
     CanManageCanteenFeedback,
@@ -47,9 +48,12 @@ from .permissions import (
     filter_canteen_queryset,
 )
 from .serializers import (
+    CanteenAnalyticsResponseSerializer,
+    CanteenQRCodeSerializer,
     CanteenMemberSerializer,
     CanteenSerializer,
     CanteenStatusSerializer,
+    CustomerRegistrationResponseSerializer,
     CanteenAnalyticsFilterSerializer,
     PublicCanteenSerializer,
     CastVoteSerializer,
@@ -61,6 +65,7 @@ from .serializers import (
     DailyMenuWriteSerializer,
     EmailTokenObtainPairSerializer,
     LogoutSerializer,
+    LoginResponseSerializer,
     MealFeedbackFilterSerializer,
     MealFeedbackReadSerializer,
     MenuFeedbackUpdateSerializer,
@@ -91,12 +96,36 @@ class CustomerRegistrationView(generics.CreateAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
     serializer_class = CustomerRegistrationSerializer
+    throttle_classes = [RegistrationRateThrottle] if settings.AUTH_ENDPOINT_THROTTLING_ENABLED else []
+
+    @extend_schema(
+        request=CustomerRegistrationSerializer,
+        responses={
+            201: CustomerRegistrationResponseSerializer,
+            400: OpenApiResponse(description="Email, password, or registration data is invalid."),
+            429: OpenApiResponse(description="Registration rate limit exceeded."),
+        },
+    )
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
 
 
 class LoginView(TokenObtainPairView):
     authentication_classes = []
     permission_classes = [AllowAny]
     serializer_class = EmailTokenObtainPairSerializer
+    throttle_classes = [LoginRateThrottle] if settings.AUTH_ENDPOINT_THROTTLING_ENABLED else []
+
+    @extend_schema(
+        request=EmailTokenObtainPairSerializer,
+        responses={
+            200: LoginResponseSerializer,
+            401: OpenApiResponse(description="Email or password is incorrect."),
+            429: OpenApiResponse(description="Login rate limit exceeded."),
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
 
 
 class ProfileView(generics.RetrieveUpdateAPIView):
@@ -193,7 +222,7 @@ class CanteenQRCodeView(APIView):
     """Build a QR image on demand, so QR pixels are not duplicated in storage."""
     permission_classes = [IsCanteenOwner]
 
-    @extend_schema(responses={200: dict})
+    @extend_schema(responses={200: CanteenQRCodeSerializer, 403: OpenApiResponse(description="Canteen access denied."), 404: OpenApiResponse(description="Canteen not found.")})
     def get(self, request, canteen_id):
         canteen = get_object_or_404(Canteen, pk=canteen_id)
         self.check_object_permissions(request, canteen)
@@ -214,8 +243,15 @@ class CanteenAnalyticsView(APIView):
     permission_classes = [CanAccessCanteenAnalytics]
 
     @extend_schema(
+        operation_id="canteen_analytics_retrieve",
         parameters=[CanteenAnalyticsFilterSerializer],
-        responses={200: dict},
+        responses={
+            200: CanteenAnalyticsResponseSerializer,
+            400: OpenApiResponse(description="Date or filter validation failed."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Analytics access denied."),
+            404: OpenApiResponse(description="Canteen not found."),
+        },
         description="Aggregate voting, winner, feedback, and historical-only demand estimate data for an authorized canteen.",
     )
     def get(self, request, canteen_id):
@@ -282,6 +318,18 @@ class PublicCanteenMenuListView(generics.ListAPIView):
 class CanteenStatusView(APIView):
     permission_classes = [IsCanteenOwner]
 
+    @extend_schema(
+        operation_id="canteen_status_update",
+        request=CanteenStatusSerializer,
+        responses={
+            200: CanteenSerializer,
+            400: OpenApiResponse(description="Status validation failed."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Canteen owner access denied."),
+            404: OpenApiResponse(description="Canteen not found."),
+        },
+        description="Activate or deactivate a canteen owned by the authenticated owner; platform admins can manage all canteens.",
+    )
     def patch(self, request, canteen_id):
         canteen = get_object_or_404(Canteen.objects.select_related("owner"), pk=canteen_id)
         self.check_object_permissions(request, canteen)
@@ -294,7 +342,21 @@ class CanteenStatusView(APIView):
 
 class CanteenChefAssignmentView(APIView):
     permission_classes = [IsCanteenOwner]
+    http_method_names = ("post", "options")
 
+    @extend_schema(
+        operation_id="canteen_chef_assign",
+        request=ChefAssignmentSerializer,
+        responses={
+            200: CanteenMemberSerializer,
+            201: CanteenMemberSerializer,
+            400: OpenApiResponse(description="Chef validation or assignment failed."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Canteen owner access denied."),
+            404: OpenApiResponse(description="Canteen or chef not found."),
+        },
+        description="Assign an active chef to a canteen owned by the authenticated owner; platform admins can manage all canteens.",
+    )
     def post(self, request, canteen_id):
         canteen = get_object_or_404(Canteen, pk=canteen_id)
         self.check_object_permissions(request, canteen)
@@ -317,6 +379,21 @@ class CanteenChefAssignmentView(APIView):
         response_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
         return Response(CanteenMemberSerializer(membership).data, status=response_status)
 
+class CanteenChefRemovalView(APIView):
+    permission_classes = [IsCanteenOwner]
+    http_method_names = ("delete", "options")
+
+    @extend_schema(
+        operation_id="canteen_chef_remove",
+        request=None,
+        responses={
+            204: None,
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Canteen owner access denied."),
+            404: OpenApiResponse(description="Canteen or chef assignment not found."),
+        },
+        description="Remove a chef assignment from an owned canteen; platform admins can manage all canteens.",
+    )
     def delete(self, request, canteen_id, chef_id):
         canteen = get_object_or_404(Canteen, pk=canteen_id)
         self.check_object_permissions(request, canteen)

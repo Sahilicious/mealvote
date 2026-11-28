@@ -13,7 +13,7 @@ MealVote is a full-stack smart canteen meal planning and demand management syste
 ## Prerequisites
 
 - Python 3.11 or newer
-- Node.js 20 or newer and npm
+- Node.js 20.19+ or 22.12+ and npm
 - PostgreSQL 14 or newer, installed and running locally
 
 ## Local setup
@@ -55,7 +55,7 @@ Run commands from the repository root unless noted otherwise.
 
    ```sh
    cd frontend
-   npm install
+   npm ci
    npm run dev
    ```
 
@@ -71,7 +71,7 @@ Run commands from the repository root unless noted otherwise.
 - Every active canteen has a stable QR code that opens `/canteens/{canteen_id}` on the configured frontend. Owners can view and download the PNG from the canteen workspace. The QR image is generated dynamically and is not stored in PostgreSQL. The public page shows active canteen details and published menus; customers sign in to vote.
 - JWT access tokens are attached to API requests. When a request receives `401`, the frontend uses the rotating refresh endpoint and retries once; logout submits the refresh token for backend blacklisting.
 
-The backend currently has no dish catalogue or chef directory API. Menu forms therefore accept existing dish IDs, and chef assignment accepts a chef's user ID; those records must already exist. Backend permissions and validation remain authoritative.
+The backend currently has no dish catalogue or chef directory API. Menu forms therefore accept existing dish IDs, and chef assignment accepts a chef's user ID; those records must already exist. Backend permissions and validation remain authoritative. JWTs are held in browser session storage and removed when the tab session ends; JavaScript-accessible storage still depends on preventing cross-site scripting.
 
 ## Demo data
 
@@ -96,6 +96,8 @@ Demo accounts all use the local-only password `MealVoteDemo2026!`:
 In the frontend, sign in as a customer to browse active canteens, select an open menu, and vote (customer 8 is left without an existing vote on the sample menus). Use an owner account to manage its canteen, view members, edit the draft menu, publish it, review results, and read feedback. Use a chef account to see its assigned-canteen results and feedback. The platform account can access the existing platform-level canteen APIs.
 
 The command is deliberately additive and has no `--reset-demo` option. The schema has no reliable demo marker, so deleting by email, canteen name, or relationships could remove records later edited by users. Existing records are preserved; an existing account with one of these demo emails is not assigned a new password. The documented password is therefore guaranteed only for accounts created by the command.
+
+Demo seeding defaults to enabled only when `DJANGO_DEBUG=true`. In production, `MEALVOTE_ALLOW_DEMO_SEED` defaults to false and the command refuses to create known-password demo accounts.
 
 ## API endpoints
 
@@ -173,4 +175,90 @@ Run the model tests from `backend/` with `pytest`. The PostgreSQL user used by t
 
 ## Configuration
 
-`.env.example` lists the supported local settings. Copy it to `.env`; `.env` is ignored by Git. Django configuration uses environment variables and does not require secrets to be committed. In production, set `DJANGO_DEBUG=false`, provide a strong `DJANGO_SECRET_KEY`, restrict `DJANGO_ALLOWED_HOSTS`, and use managed PostgreSQL credentials over TLS.
+`.env.example` lists the local settings. Copy it to `.env`; `.env` is ignored by Git. Never commit `.env` or place backend secrets in Vite variables. `frontend/.env.example` is for local Vite configuration; deployed frontend builds need `VITE_API_BASE_URL` set at build time.
+
+| Variable | Purpose | Production guidance |
+| --- | --- | --- |
+| `DJANGO_SECRET_KEY` | Django signing and cryptographic secret | Generate a unique high-entropy secret and store it in the backend host's secret manager. |
+| `DJANGO_DEBUG` | Django debug mode | Set `false`. |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated API hostnames | List only the backend's public hostnames, without schemes. |
+| `DJANGO_CORS_ALLOWED_ORIGINS` | Allowed browser frontend origins | Set the exact HTTPS frontend origin(s). |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Trusted origins for Django admin/session forms | Set trusted HTTPS origins where cross-origin admin access is needed. |
+| `DJANGO_TRUST_PROXY_SSL_HEADER` | Trust `X-Forwarded-Proto` from TLS proxy | Enable only when the hosting proxy overwrites the header and direct proxy bypass is blocked. |
+| `DJANGO_SECURE_SSL_REDIRECT`, `DJANGO_SESSION_COOKIE_SECURE`, `DJANGO_CSRF_COOKIE_SECURE`, `DJANGO_SECURE_HSTS_SECONDS` | HTTPS and browser security headers/cookies | Secure defaults are enabled when `DJANGO_DEBUG=false`; keep them enabled behind a correctly configured TLS proxy. |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT` | PostgreSQL connection | Use managed database credentials and private networking where available. |
+| `POSTGRES_SSLMODE` | PostgreSQL TLS mode | Defaults to `require` outside debug mode. |
+| `FRONTEND_BASE_URL` | Canonical frontend origin used in QR URLs | Set the deployed HTTPS origin. QR links use this value and a stable canteen ID. |
+| `VITE_API_BASE_URL` | Public API root embedded in the frontend build | Set to `https://<backend-host>/api/v1`; the production build rejects missing or localhost URLs. |
+| `MEALVOTE_ALLOW_DEMO_SEED` | Permit creating known-password demo data | Leave false in production. |
+| `DRF_LOGIN_RATE`, `DRF_REGISTRATION_RATE` | Anonymous authentication throttling limits | Defaults to 10 logins/minute and 20 registrations/hour per client IP when production throttling is enabled. |
+
+Authentication throttling is enabled when `DJANGO_DEBUG=false`. It uses Django REST Framework's cache backend. The default local-memory cache does not share counters across Gunicorn worker processes; configure a shared cache or enforce equivalent gateway limits when running multiple workers.
+
+## Screenshots
+
+There are no screenshots committed yet. To add them, create `docs/screenshots/`, capture the customer, owner, chef, and public canteen pages at desktop and mobile widths, and embed them here with relative Markdown image links. Do not include real customer names, email addresses, access tokens, or private canteen data in screenshots.
+
+## Tests and production build
+
+Run backend checks from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\.venv\Scripts\python.exe manage.py spectacular --validate --file openapi.yml
+.\.venv\Scripts\python.exe -m pytest --reuse-db
+```
+
+The database role must be able to use the existing `test_mealvote` database. To create it the first time, a PostgreSQL administrator must grant `CREATEDB` temporarily or create the test database owned by the app role. There is no frontend test framework configured; do not treat the production build as an automated UI test.
+
+Build the frontend from `frontend/` after setting its production API variable:
+
+```powershell
+$env:VITE_API_BASE_URL = "https://api.example.com/api/v1"
+npm ci
+npm run build
+```
+
+The static output is `frontend/dist/`. Verify the API URL before deploying; Vite rejects missing, HTTP, and localhost URLs in production mode.
+
+## Deployment
+
+The repository does not create cloud resources. A practical small deployment uses a managed PostgreSQL database, one Django WSGI web service, and a static frontend host. No Docker deployment is required. The existing `docker-compose.yml` is optional local PostgreSQL convenience only; it now requires an explicit `POSTGRES_PASSWORD` and is not a production deployment recipe.
+
+1. Provision PostgreSQL with TLS and private connectivity. Configure `POSTGRES_*`, `POSTGRES_SSLMODE=require`, and a conservative `POSTGRES_CONN_MAX_AGE` in the backend service.
+2. Configure the backend service root directory as `backend/`. Install with `pip install -r requirements.txt`. Before release, run `python manage.py check --deploy`, `python manage.py migrate`, and `python manage.py collectstatic --noinput`. Start the web process with `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`. WhiteNoise serves Django admin static assets; user uploads are not currently exposed by an API.
+3. Set backend environment variables: a unique `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=false`, exact `DJANGO_ALLOWED_HOSTS`, the HTTPS frontend origin in `DJANGO_CORS_ALLOWED_ORIGINS` and `DJANGO_CSRF_TRUSTED_ORIGINS`, the canonical HTTPS `FRONTEND_BASE_URL`, managed PostgreSQL credentials, and `POSTGRES_SSLMODE=require`. Configure `DJANGO_TRUST_PROXY_SSL_HEADER=true` only for a trusted TLS-terminating proxy that overwrites `X-Forwarded-Proto`. Keep `MEALVOTE_ALLOW_DEMO_SEED=false`. `python manage.py check --deploy` requires a strong secret; generate one with `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"`. Set HSTS include-subdomains/preload only if every affected subdomain is HTTPS-ready.
+4. Configure the static frontend service root as `frontend/`, install with `npm ci`, set build-time `VITE_API_BASE_URL=https://<backend-host>/api/v1`, run `npm run build`, and publish `dist/`. Set the backend CORS/CSRF origins and `FRONTEND_BASE_URL` to the actual frontend domain. HTTPS and DNS must be active before enabling HSTS or printing permanent QR codes.
+5. After deployment, run the manual checklist below against the public URLs. Do not run the demo seed command against production.
+
+### PostgreSQL backup and restore
+
+Use the provider's managed backup/PITR facility where available and regularly test a restore into a separate non-production database. A manual custom-format backup prompts for the password rather than embedding it in a command:
+
+```sh
+pg_dump --format=custom --no-owner --file=mealvote-backup.dump "host=<db-host> port=<db-port> dbname=<db-name> user=<db-user> sslmode=require"
+pg_restore --no-owner --dbname="host=<restore-host> port=<restore-port> dbname=<empty-restore-db> user=<db-user> sslmode=require" mealvote-backup.dump
+```
+
+Never restore over production as a routine test. Store backups encrypted and separately from the application host.
+
+## Final manual testing checklist
+
+- Register a customer, log in, browse active canteens, and verify inactive canteens are not public.
+- As a customer, view a published menu, vote, change the vote before its deadline, and confirm results are unavailable until voting closes.
+- After a past meal, submit feedback; verify that customer endpoints reveal only the current customer's vote and feedback.
+- As an owner, create a canteen, create and publish a four-option menu, assign/remove a chef, view results, QR, ratings, and analytics. Confirm another owner's canteen cannot be changed or queried.
+- As a chef, verify assigned canteen results, feedback, and analytics; verify another canteen is denied.
+- Scan the QR code from a phone on a network that can reach the deployed frontend. Confirm it opens the canonical HTTPS canteen page and the customer can continue to vote after signing in.
+- Check empty, loading, validation, and network error states at desktop and mobile widths.
+- Verify logout, browser tab closure, access-token expiry/refresh, and a rejected refresh token.
+- Check `/api/v1/health/`, `/api/docs/`, and the production logs for startup, database, and static-file errors.
+
+## Known limitations
+
+- The app records votes and feedback, not actual attendance, sales, meals served, inventory, or measured food waste. Demand estimates are historical voting signals, never guaranteed servings or food quantities.
+- JWTs are stored in `sessionStorage`, which reduces persistence after a browser session but is still readable by same-origin JavaScript; a future HttpOnly-cookie design and a strong Content Security Policy would further reduce token exposure if XSS occurs.
+- Authentication throttling uses Django REST Framework's configured cache. The default local-memory cache is per process; multi-worker deployments should configure a shared cache or enforce equivalent limits at the gateway.
+- The app has no built-in dish catalogue/chef directory API, email verification, password reset, audit log, or frontend automated tests.
+- Backups, TLS, secret storage, PostgreSQL availability, and shared cache are deployment-provider responsibilities.

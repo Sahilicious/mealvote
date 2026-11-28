@@ -17,6 +17,22 @@ class UserProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "email", "role", "is_active", "created_at")
 
 
+class CustomerRegistrationResponseSerializer(serializers.Serializer):
+    full_name = serializers.CharField()
+    email = serializers.EmailField()
+
+
+class LoginResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = UserProfileSerializer()
+
+
+class TokenRefreshResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField(required=False)
+
+
 class CustomerRegistrationSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=180, trim_whitespace=True)
     email = serializers.EmailField()
@@ -145,6 +161,13 @@ class PublicCanteenSerializer(serializers.ModelSerializer):
 
 class CanteenStatusSerializer(serializers.Serializer):
     is_active = serializers.BooleanField()
+
+
+class CanteenQRCodeSerializer(serializers.Serializer):
+    canteen_id = serializers.IntegerField()
+    url = serializers.URLField()
+    is_active = serializers.BooleanField()
+    image_data_url = serializers.CharField(allow_null=True)
 
 
 class ChefAssignmentSerializer(serializers.Serializer):
@@ -324,6 +347,102 @@ class CanteenAnalyticsFilterSerializer(serializers.Serializer):
         if start_date and end_date and (end_date - start_date).days > 366:
             raise serializers.ValidationError({"end_date": "Date ranges cannot exceed 367 calendar days."})
         return attrs
+
+
+class AnalyticsOptionEstimateSerializer(serializers.Serializer):
+    option_id = serializers.IntegerField()
+    dish_id = serializers.IntegerField()
+    dish_name = serializers.CharField()
+    category = serializers.CharField()
+    display_order = serializers.IntegerField()
+    estimated_votes = serializers.FloatField()
+    same_dish_history_count = serializers.IntegerField()
+    prior_history_count = serializers.IntegerField()
+    prior_source = serializers.CharField()
+    confidence = serializers.ChoiceField(choices=("high", "medium", "low", "none"))
+    explanation = serializers.CharField()
+
+
+class AnalyticsDemandEstimateSerializer(serializers.Serializer):
+    menu_id = serializers.IntegerField()
+    menu_date = serializers.DateField()
+    menu_status = serializers.CharField()
+    total_estimated_votes = serializers.FloatField()
+    options = AnalyticsOptionEstimateSerializer(many=True)
+    interpretation = serializers.CharField()
+
+
+class AnalyticsOptionComparisonSerializer(serializers.Serializer):
+    option_id = serializers.IntegerField()
+    dish_id = serializers.IntegerField()
+    dish_name = serializers.CharField()
+    estimated_votes = serializers.FloatField()
+    actual_votes = serializers.IntegerField()
+    confidence = serializers.CharField()
+
+
+class AnalyticsVoteDateSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    vote_count = serializers.IntegerField()
+
+
+class AnalyticsPopularDishSerializer(serializers.Serializer):
+    dish_id = serializers.IntegerField()
+    dish_name = serializers.CharField()
+    category = serializers.CharField()
+    vote_count = serializers.IntegerField()
+    average_rating = serializers.FloatField(allow_null=True)
+    rating_count = serializers.IntegerField()
+
+
+class AnalyticsOptionDistributionSerializer(serializers.Serializer):
+    menu_id = serializers.IntegerField()
+    menu_date = serializers.DateField()
+    dish_id = serializers.IntegerField()
+    dish_name = serializers.CharField()
+    display_order = serializers.IntegerField()
+    vote_count = serializers.IntegerField()
+
+
+class AnalyticsWinnerTrendsSerializer(serializers.Serializer):
+    outcomes = serializers.DictField(child=serializers.IntegerField())
+    winning_dishes = serializers.ListField(child=serializers.DictField())
+
+
+class AnalyticsSatisfactionSerializer(serializers.Serializer):
+    average_rating = serializers.FloatField(allow_null=True)
+    rating_count = serializers.IntegerField()
+
+
+class AnalyticsMenuComparisonSerializer(serializers.Serializer):
+    menu_id = serializers.IntegerField()
+    menu_date = serializers.DateField()
+    options = AnalyticsOptionComparisonSerializer(many=True)
+
+
+class AnalyticsMethodSerializer(serializers.Serializer):
+    history_days = serializers.IntegerField()
+    same_dish_minimum_for_medium_confidence = serializers.IntegerField()
+    same_dish_high_confidence_threshold = serializers.IntegerField()
+    prior_strength_observations = serializers.IntegerField()
+    recency_half_life_days = serializers.IntegerField()
+    note = serializers.CharField()
+
+
+class CanteenAnalyticsResponseSerializer(serializers.Serializer):
+    canteen_id = serializers.IntegerField()
+    canteen_name = serializers.CharField()
+    filters = serializers.DictField(child=serializers.JSONField())
+    historical_votes_by_date = AnalyticsVoteDateSerializer(many=True)
+    popular_dishes = AnalyticsPopularDishSerializer(many=True)
+    recent_option_distribution = AnalyticsOptionDistributionSerializer(many=True)
+    average_voting_participation = serializers.FloatField(allow_null=True)
+    completed_menu_count = serializers.IntegerField()
+    winner_trends = AnalyticsWinnerTrendsSerializer()
+    customer_satisfaction = AnalyticsSatisfactionSerializer()
+    demand_estimates = AnalyticsDemandEstimateSerializer(many=True)
+    estimate_vs_actual = AnalyticsMenuComparisonSerializer(many=True)
+    estimation_method = AnalyticsMethodSerializer()
 
 
 class MealFeedbackReadSerializer(serializers.ModelSerializer):

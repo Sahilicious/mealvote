@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     CanteenChefAssignmentView,
+    CanteenChefRemovalView,
     CanteenDailyMenuListCreateView,
     CanteenDetailView,
     CanteenFeedbackListView,
@@ -24,7 +25,7 @@ urlpatterns = [
     path("<int:canteen_id>/chefs/", CanteenChefAssignmentView.as_view(), name="canteen-chef-assign"),
     path(
         "<int:canteen_id>/chefs/<int:chef_id>/",
-        CanteenChefAssignmentView.as_view(),
+        CanteenChefRemovalView.as_view(),
         name="canteen-chef-remove",
     ),
     path("<int:canteen_id>/members/", CanteenMemberListView.as_view(), name="canteen-members"),

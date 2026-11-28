@@ -1,5 +1,9 @@
 from django.urls import path
+from drf_spectacular.utils import OpenApiResponse, extend_schema
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.views import TokenRefreshView
+
+from .serializers import TokenRefreshResponseSerializer
 
 from .views import (
     ChangePasswordView,
@@ -13,6 +17,16 @@ from .views import (
 class PublicTokenRefreshView(TokenRefreshView):
     authentication_classes = []
     permission_classes = []
+
+    @extend_schema(
+        request=TokenRefreshSerializer,
+        responses={
+            200: TokenRefreshResponseSerializer,
+            401: OpenApiResponse(description="Refresh token is invalid, expired, or blacklisted."),
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
 
 
 urlpatterns = [

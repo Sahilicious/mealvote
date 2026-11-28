@@ -1,8 +1,8 @@
 from io import StringIO
 from datetime import timedelta
 
-from django.core.management import call_command
-from django.test import TestCase
+from django.core.management import CommandError, call_command
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -27,6 +27,12 @@ class SeedDemoDataCommandTests(TestCase):
             "votes": Vote.objects.count(),
             "feedback": MealFeedback.objects.count(),
         }
+
+    @override_settings(MEALVOTE_ALLOW_DEMO_SEED=False)
+    def test_demo_seeding_is_disabled_when_not_explicitly_allowed(self):
+        with self.assertRaisesMessage(CommandError, "Demo seeding is disabled"):
+            call_command("seed_demo_data", stdout=StringIO())
+        self.assertFalse(User.objects.exists())
 
     def test_command_creates_complete_interconnected_demo_dataset(self):
         output = self.run_seed()
