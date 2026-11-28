@@ -81,6 +81,9 @@ Run commands from the repository root unless noted otherwise.
 | GET/POST | `/api/v1/canteens/{id}/menus/` | List menus or create a four-dish draft menu |
 | GET/PATCH/DELETE | `/api/v1/menus/{id}/` | View, update a draft, or delete a permitted menu |
 | POST | `/api/v1/menus/{id}/publish/` | Publish a draft menu for voting |
+| POST | `/api/v1/menus/{id}/votes/` | Cast or change the authenticated customer's vote |
+| GET | `/api/v1/menus/{id}/votes/me/` | Retrieve only the authenticated customer's vote |
+| GET | `/api/v1/menus/{id}/votes/results/` | View aggregate option totals when permitted |
 | GET | `/api/schema/` | OpenAPI schema |
 | GET | `/api/docs/` | Swagger UI |
 
@@ -97,6 +100,8 @@ Registration always creates a `customer`; attempts to supply `role`, `is_staff`,
 Logout blacklists the provided refresh token. Existing access tokens are stateless and remain usable until their 30-minute expiry; changing a password blacklists all outstanding refresh tokens.
 
 Daily menus are created as drafts with exactly four distinct dish IDs in the `options` array. Owners may update or delete only their draft menus; publishing changes the existing status to `open`. Customers see only `open` or `closed` menus for active canteens, while assigned chefs can view menus for their canteens. Menu lists accept an optional `?date=YYYY-MM-DD` filter and are ordered by date and ID.
+
+Voting accepts `menu_option_id`. A customer's vote is created once and subsequent submissions update that same vote before the deadline. The database's unique customer/menu constraint and a transaction that locks the menu prevent concurrent requests from creating duplicate votes. Individual votes are only returned through the authenticated customer's `/votes/me/` endpoint. Results contain aggregate counts only; customers can view them after the voting deadline, while the canteen owner, assigned chefs, and platform administrators can view them for published menus.
 
 Run the model tests from `backend/` with `pytest`. The PostgreSQL user used by the test runner needs permission to create the temporary `test_mealvote` database. For local development, a PostgreSQL administrator can grant it with `ALTER ROLE mealvote CREATEDB;`; revoke it after testing with `ALTER ROLE mealvote NOCREATEDB;`. Alternatively, have the administrator create `test_mealvote` owned by `mealvote`, then run `pytest --reuse-db`.
 

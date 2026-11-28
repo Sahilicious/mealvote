@@ -1,12 +1,19 @@
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 
-from .models import DailyMenu, MenuOption, User
+from .models import Canteen, DailyMenu, MenuOption, User, Vote
 from .permissions import filter_canteen_queryset
 
 
 class MenuStateError(Exception):
     """Raised when a menu operation is not allowed in its current state."""
+
+
+class VotingRuleError(Exception):
+    def __init__(self, field, message):
+        self.field = field
+        super().__init__(message)
 
 
 def visible_daily_menus(user):
@@ -85,3 +92,57 @@ def delete_daily_menu(menu):
     if menu.votes.exists():
         raise MenuStateError("A menu with votes cannot be deleted.")
     menu.delete()
+
+
+@transaction.atomic
+def cast_vote(*, menu_id, customer, menu_option):
+    # Serializing vote writes on the menu row makes first-vote creation and
+    # subsequent vote changes safe when requests for the same menu race.
+    menu = DailyMenu.objects.select_for_update().get(pk=menu_id)
+    canteen = Canteen.objects.select_for_update().get(pk=menu.canteen_id)
+
+    if menu.status != DailyMenu.Status.OPEN:
+        raise VotingRuleError("menu", "Voting is available only for a published menu that is open.")
+    if not canteen.is_active:
+        raise VotingRuleError("menu", "Voting is unavailable because this canteen is inactive.")
+    if menu.voting_deadline <= timezone.now():
+        raise VotingRuleError("menu", "The voting deadline has passed.")
+
+    option = MenuOption.objects.filter(pk=menu_option.pk, daily_menu_id=menu.pk).first()
+    if option is None:
+        raise VotingRuleError("menu_option_id", "Choose an option belonging to this menu.")
+
+    vote, created = Vote.objects.get_or_create(
+        daily_menu=menu,
+        customer=customer,
+        defaults={"menu_option": option},
+    )
+    changed = created or vote.menu_option_id != option.pk
+    if not created and changed:
+        vote.menu_option = option
+        vote.save(update_fields=("menu_option", "updated_at"))
+    return vote, created, changed
+
+
+def build_vote_results(menu):
+    counts = dict(
+        Vote.objects.filter(daily_menu=menu)
+        .values("menu_option_id")
+        .annotate(total=Count("id"))
+        .values_list("menu_option_id", "total")
+    )
+    return {
+        "menu_id": menu.pk,
+        "menu_date": menu.menu_date,
+        "voting_deadline": menu.voting_deadline,
+        "options": [
+            {
+                "option_id": option.pk,
+                "dish_id": option.dish_id,
+                "dish_name": option.dish.name,
+                "display_order": option.display_order,
+                "vote_count": counts.get(option.pk, 0),
+            }
+            for option in menu.options.select_related("dish").order_by("display_order", "id")
+        ],
+    }

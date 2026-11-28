@@ -7,7 +7,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .menu_services import update_daily_menu
-from .models import Canteen, CanteenMembership, DailyMenu, Dish, MenuOption, User
+from .models import Canteen, CanteenMembership, DailyMenu, Dish, MenuOption, User, Vote
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -229,4 +229,37 @@ class DailyMenuWriteSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         return update_daily_menu(instance, validated_data)
+
+
+class CastVoteSerializer(serializers.Serializer):
+    menu_option_id = serializers.PrimaryKeyRelatedField(
+        source="menu_option",
+        queryset=MenuOption.objects.all(),
+    )
+
+
+class VoteReadSerializer(serializers.ModelSerializer):
+    menu_option_id = serializers.IntegerField(read_only=True)
+    dish_id = serializers.IntegerField(source="menu_option.dish_id", read_only=True)
+    dish_name = serializers.CharField(source="menu_option.dish.name", read_only=True)
+
+    class Meta:
+        model = Vote
+        fields = ("id", "daily_menu", "menu_option_id", "dish_id", "dish_name", "created_at", "updated_at")
+        read_only_fields = fields
+
+
+class VoteResultOptionSerializer(serializers.Serializer):
+    option_id = serializers.IntegerField()
+    dish_id = serializers.IntegerField()
+    dish_name = serializers.CharField()
+    display_order = serializers.IntegerField()
+    vote_count = serializers.IntegerField()
+
+
+class VoteResultsSerializer(serializers.Serializer):
+    menu_id = serializers.IntegerField()
+    menu_date = serializers.DateField()
+    voting_deadline = serializers.DateTimeField()
+    options = VoteResultOptionSerializer(many=True)
 

@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework.permissions import BasePermission
 
 from .models import Canteen, CanteenMembership, DailyMenu, User
@@ -129,6 +130,33 @@ class CanViewDailyMenu(BasePermission):
             user.role == User.Role.CUSTOMER
             and obj.canteen.is_active
             and obj.status in (DailyMenu.Status.OPEN, DailyMenu.Status.CLOSED)
+        )
+
+
+class CanViewVoteResults(BasePermission):
+    message = "Vote results are not available to this account yet."
+
+    def has_permission(self, request, view):
+        return _authenticated_user(request)
+
+    def has_object_permission(self, request, view, obj):
+        if not isinstance(obj, DailyMenu) or obj.status == DailyMenu.Status.DRAFT:
+            return False
+        user = request.user
+        if user.role == User.Role.PLATFORM_ADMIN:
+            return True
+        if user.role == User.Role.CANTEEN_OWNER:
+            return obj.canteen.owner_id == user.id
+        if user.role == User.Role.CHEF:
+            return CanteenMembership.objects.filter(
+                canteen_id=obj.canteen_id,
+                user=user,
+                role=CanteenMembership.Role.CHEF,
+            ).exists()
+        return bool(
+            user.role == User.Role.CUSTOMER
+            and obj.canteen.is_active
+            and obj.voting_deadline <= timezone.now()
         )
 
 

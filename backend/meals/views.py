@@ -16,17 +16,28 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from .menu_services import (
     MenuStateError,
+    VotingRuleError,
+    build_vote_results,
+    cast_vote,
     delete_daily_menu,
     manageable_daily_menus,
     publish_daily_menu,
     visible_daily_menus,
 )
 from .models import Canteen, CanteenMembership, DailyMenu, User
-from .permissions import CanViewCanteen, CanViewDailyMenu, IsCanteenOwner, filter_canteen_queryset
+from .permissions import (
+    CanViewCanteen,
+    CanViewDailyMenu,
+    CanViewVoteResults,
+    IsCanteenOwner,
+    IsCustomer,
+    filter_canteen_queryset,
+)
 from .serializers import (
     CanteenMemberSerializer,
     CanteenSerializer,
     CanteenStatusSerializer,
+    CastVoteSerializer,
     ChefAssignmentSerializer,
     ChangePasswordSerializer,
     CustomerRegistrationSerializer,
@@ -35,6 +46,8 @@ from .serializers import (
     EmailTokenObtainPairSerializer,
     LogoutSerializer,
     UserProfileSerializer,
+    VoteReadSerializer,
+    VoteResultsSerializer,
 )
 
 
@@ -329,3 +342,55 @@ class DailyMenuPublishView(APIView):
         except MenuStateError as exc:
             raise MenuStateConflict(str(exc)) from exc
         return Response(DailyMenuReadSerializer(menu).data, status=status.HTTP_200_OK)
+
+
+class MenuVoteView(APIView):
+    permission_classes = [IsCustomer]
+
+    @extend_schema(request=CastVoteSerializer, responses={200: VoteReadSerializer, 201: VoteReadSerializer})
+    def post(self, request, menu_id):
+        menu = get_object_or_404(DailyMenu, pk=menu_id)
+        serializer = CastVoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            vote, created, _changed = cast_vote(
+                menu_id=menu.pk,
+                customer=request.user,
+                menu_option=serializer.validated_data["menu_option"],
+            )
+        except VotingRuleError as exc:
+            raise ValidationError({exc.field: str(exc)}) from exc
+        response_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response(VoteReadSerializer(vote).data, status=response_status)
+
+
+class MenuMyVoteView(APIView):
+    permission_classes = [IsCustomer]
+
+    @extend_schema(responses={200: VoteReadSerializer})
+    def get(self, request, menu_id):
+        menu = get_object_or_404(
+            DailyMenu.objects.filter(status__in=(DailyMenu.Status.OPEN, DailyMenu.Status.CLOSED)),
+            pk=menu_id,
+        )
+        vote = get_object_or_404(
+            menu.votes.select_related("menu_option__dish"),
+            customer=request.user,
+        )
+        return Response(VoteReadSerializer(vote).data)
+
+
+class MenuVoteResultsView(APIView):
+    permission_classes = [CanViewVoteResults]
+
+    @extend_schema(responses={200: VoteResultsSerializer})
+    def get(self, request, menu_id):
+        menu = get_object_or_404(
+            DailyMenu.objects.select_related("canteen").filter(
+                status__in=(DailyMenu.Status.OPEN, DailyMenu.Status.CLOSED)
+            ),
+            pk=menu_id,
+        )
+        self.check_object_permissions(request, menu)
+        results = build_vote_results(menu)
+        return Response(VoteResultsSerializer(results).data)
