@@ -60,6 +60,41 @@ Run commands from the repository root unless noted otherwise.
 
    Open `http://localhost:5173`.
 
+   Vite reads frontend variables from `frontend/.env.local`. From the `frontend/` directory, run `Copy-Item .env.example .env.local` in PowerShell (or copy the file in your editor), then set `VITE_API_BASE_URL` to the Django API root (default `http://localhost:8000/api/v1`). This value is public configuration; never put database credentials, Django secrets, or other private values in a `VITE_` variable.
+
+## Frontend workflows
+
+- Customers can register and sign in, browse and search active canteens, view published menus, vote or change their vote before the API deadline, and see aggregate results when the API permits. After a meal date, they can submit or edit their own feedback.
+- Canteen owners can manage their canteens, assign or remove chefs, create and edit draft menus, publish them, and review vote results and paginated feedback.
+- Chefs can view their assigned canteens, published menus, aggregate results, and feedback. Platform administrators get the canteen management workspace exposed by existing backend routes.
+- JWT access tokens are attached to API requests. When a request receives `401`, the frontend uses the rotating refresh endpoint and retries once; logout submits the refresh token for backend blacklisting.
+
+The backend currently has no dish catalogue or chef directory API. Menu forms therefore accept existing dish IDs, and chef assignment accepts a chef's user ID; those records must already exist. Backend permissions and validation remain authoritative.
+
+## Demo data
+
+After PostgreSQL is running and migrations are applied, run the additive seed command from `backend/`:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe manage.py seed_demo_data
+```
+
+If your virtual environment is activated, `python manage.py seed_demo_data` is equivalent. The command creates platform, owner, chef, and customer accounts; five canteens (four active); memberships; 25 dishes; current, future, draft, and historical menus; votes including a changed vote, clear winner, tie, and no-votes menu; and historical feedback. It prints created/already-present counts and account/dish IDs. Use the printed dish IDs in the owner menu form and chef user IDs when assigning chefs.
+
+Demo accounts all use the local-only password `MealVoteDemo2026!`:
+
+| Role | Login email |
+| --- | --- |
+| Platform admin | `platform-admin@mealvote.test` |
+| Canteen owners | `owner1@mealvote.test` through `owner5@mealvote.test` |
+| Chefs | `chef1@mealvote.test` through `chef5@mealvote.test` |
+| Customers | `customer1@mealvote.test` through `customer8@mealvote.test` |
+
+In the frontend, sign in as a customer to browse active canteens, select an open menu, and vote (customer 8 is left without an existing vote on the sample menus). Use an owner account to manage its canteen, view members, edit the draft menu, publish it, review results, and read feedback. Use a chef account to see its assigned-canteen results and feedback. The platform account can access the existing platform-level canteen APIs.
+
+The command is deliberately additive and has no `--reset-demo` option. The schema has no reliable demo marker, so deleting by email, canteen name, or relationships could remove records later edited by users. Existing records are preserved; an existing account with one of these demo emails is not assigned a new password. The documented password is therefore guaranteed only for accounts created by the command.
+
 ## API endpoints
 
 | Method | Path | Purpose |
