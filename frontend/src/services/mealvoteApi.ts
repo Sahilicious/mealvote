@@ -5,6 +5,7 @@ import type {
   CanteenMember,
   CanteenPayload,
   CanteenQrCode,
+  CanteenAnalytics,
   DailyMenu,
   MealFeedback,
   Page,
@@ -49,6 +50,10 @@ export const mealvoteApi = {
   },
   async canteenQrCode(id: number) {
     const { data } = await api.get<CanteenQrCode>(`/canteens/${id}/qr/`);
+    return data;
+  },
+  async canteenAnalytics(id: number, params: { start_date?: string; end_date?: string; dish_id?: number; menu_id?: number } = {}) {
+    const { data } = await api.get<CanteenAnalytics>(`/canteens/${id}/analytics/`, { params });
     return data;
   },
   async createCanteen(payload: CanteenPayload) {

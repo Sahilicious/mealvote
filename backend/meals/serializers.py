@@ -310,6 +310,22 @@ class MealFeedbackFilterSerializer(serializers.Serializer):
     rating = serializers.IntegerField(required=False, min_value=1, max_value=5)
 
 
+class CanteenAnalyticsFilterSerializer(serializers.Serializer):
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False)
+    dish_id = serializers.IntegerField(required=False, min_value=1)
+    menu_id = serializers.IntegerField(required=False, min_value=1)
+
+    def validate(self, attrs):
+        start_date = attrs.get("start_date")
+        end_date = attrs.get("end_date")
+        if start_date and end_date and start_date > end_date:
+            raise serializers.ValidationError({"end_date": "End date must be on or after start date."})
+        if start_date and end_date and (end_date - start_date).days > 366:
+            raise serializers.ValidationError({"end_date": "Date ranges cannot exceed 367 calendar days."})
+        return attrs
+
+
 class MealFeedbackReadSerializer(serializers.ModelSerializer):
     canteen_id = serializers.IntegerField(read_only=True)
     canteen_name = serializers.CharField(source="canteen.name", read_only=True)

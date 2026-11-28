@@ -43,6 +43,45 @@ export interface CanteenQrCode {
   image_data_url: string | null;
 }
 
+export interface DemandOptionEstimate {
+  option_id: number;
+  dish_id: number;
+  dish_name: string;
+  category: string;
+  display_order: number;
+  estimated_votes: number;
+  same_dish_history_count: number;
+  prior_history_count: number;
+  prior_source: string;
+  confidence: 'high' | 'medium' | 'low' | 'none';
+  explanation: string;
+}
+
+export interface MenuDemandEstimate {
+  menu_id: number;
+  menu_date: string;
+  menu_status: 'open' | 'closed';
+  total_estimated_votes: number;
+  options: DemandOptionEstimate[];
+  interpretation: string;
+}
+
+export interface CanteenAnalytics {
+  canteen_id: number;
+  canteen_name: string;
+  filters: { start_date: string; end_date: string; dish_id: number | null; menu_id: number | null };
+  historical_votes_by_date: Array<{ date: string; vote_count: number }>;
+  popular_dishes: Array<{ dish_id: number; dish_name: string; category: string; vote_count: number; average_rating: number | null; rating_count: number }>;
+  recent_option_distribution: Array<{ menu_id: number; menu_date: string; dish_id: number; dish_name: string; display_order: number; vote_count: number }>;
+  average_voting_participation: number | null;
+  completed_menu_count: number;
+  winner_trends: { outcomes: { winner: number; tie: number; no_votes: number }; winning_dishes: Array<{ dish_name: string; win_count: number }> };
+  customer_satisfaction: { average_rating: number | null; rating_count: number };
+  demand_estimates: MenuDemandEstimate[];
+  estimate_vs_actual: Array<{ menu_id: number; menu_date: string; options: Array<{ option_id: number; dish_id: number; dish_name: string; estimated_votes: number; actual_votes: number; confidence: string }> }>;
+  estimation_method: { history_days: number; same_dish_minimum_for_medium_confidence: number; same_dish_high_confidence_threshold: number; prior_strength_observations: number; recency_half_life_days: number; note: string };
+}
+
 export interface CanteenPayload {
   name: string;
   description: string;

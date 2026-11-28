@@ -79,6 +79,29 @@ class IsAssignedChef(BasePermission):
         )
 
 
+class CanAccessCanteenAnalytics(BasePermission):
+    message = "Owner, assigned chef, or platform administrator access is required for analytics."
+
+    def has_permission(self, request, view):
+        return _authenticated_user(request) and request.user.role in (
+            User.Role.PLATFORM_ADMIN,
+            User.Role.CANTEEN_OWNER,
+            User.Role.CHEF,
+        )
+
+    def has_object_permission(self, request, view, obj):
+        if request.user.role == User.Role.PLATFORM_ADMIN:
+            return True
+        if request.user.role == User.Role.CANTEEN_OWNER:
+            return Canteen.objects.filter(pk=obj.pk, owner=request.user).exists()
+        if request.user.role == User.Role.CHEF:
+            return CanteenMembership.objects.filter(
+                canteen=obj,
+                user=request.user,
+                role=CanteenMembership.Role.CHEF,
+            ).exists()
+        return False
+
 class CanViewCanteen(BasePermission):
     message = "This canteen is not available to this account."
 

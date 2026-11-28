@@ -116,6 +116,7 @@ The command is deliberately additive and has no `--reset-demo` option. The schem
 | DELETE | `/api/v1/canteens/{id}/chefs/{chef_id}/` | Remove an assigned chef |
 | GET | `/api/v1/canteens/{id}/members/` | List paginated canteen memberships (owner/admin) |
 | GET | `/api/v1/canteens/{id}/qr/` | Generate an active canteen's QR image and public URL (owner/admin) |
+| GET | `/api/v1/canteens/{id}/analytics/` | Aggregate demand, voting, winner, and rating analytics for an owned/assigned canteen or platform admin |
 | GET | `/api/v1/public/canteens/{id}/` | Public details for an active canteen (does not expose owner account details) |
 | GET | `/api/v1/public/canteens/{id}/menus/` | Paginated published menus for an active canteen; accepts `?date=YYYY-MM-DD` |
 | GET/POST | `/api/v1/canteens/{id}/menus/` | List menus or create a four-dish draft menu |
@@ -130,6 +131,25 @@ The command is deliberately additive and has no `--reset-demo` option. The schem
 | GET | `/api/v1/canteens/{id}/feedback/` | Paginated feedback for an owned/assigned canteen; filter by `date` and `rating` |
 | GET | `/api/schema/` | OpenAPI schema |
 | GET | `/api/docs/` | Swagger UI |
+
+## Demand estimation and analytics
+
+Owners, assigned chefs, and platform administrators can open the **Demand & meal analytics** section for an authorized canteen in their dashboard. The endpoint is `GET /api/v1/canteens/{id}/analytics/`. It accepts optional `start_date`, `end_date`, `dish_id`, and `menu_id` query parameters. The default date window covers the previous 90 days through the next 30 days; date windows are capped at 367 calendar days.
+
+The API aggregates only existing records: vote rows grouped by menu option, completed published menu dates, winner outcomes derived from those votes, and `MealFeedback` ratings. It never returns customer vote rows, names, or email addresses. A completed historical menu has a published status, a voting deadline that has passed, and a meal date that is today or earlier. Historical vote trends include zero-vote menus. Average voting participation means average submitted votes per completed menu, including menus with zero votes; it is not a count of attendees.
+
+For each upcoming published menu within 30 days, the baseline estimates expected votes for each option. It uses up to 180 days of earlier published menu-option vote counts, including zero-vote options. Each historical observation is weighted by recency with a 60-day half-life. The same-dish weighted mean is smoothed toward a prior of three pseudo-observations: the same category on the same weekday when available, otherwise the canteen's same-weekday average, otherwise the canteen's all-days history. With no available history the estimate is zero and confidence is `none`. Confidence is `medium` after at least 3 same-dish observations and `high` after at least 10; otherwise it is `low` when a historical prior exists. `estimate_vs_actual` retrospectively applies this same formula to up to the latest 30 completed menus, using only menu dates strictly before each target date.
+
+These are independent option-level voting-interest estimates. Their sum is not guaranteed turnout, confirmed attendance, servings, inventory demand, or food quantity. The product currently collects no attendance, sales, inventory, or waste data. Small or changing customer populations, menu availability, and sparse histories can make estimates weak; compare the confidence and sample counts before using them. More useful planning accuracy would require collecting actual meals served or sales and evaluating forecasts over time without using later observations.
+
+Example request:
+
+```http
+GET /api/v1/canteens/12/analytics/?start_date=2026-10-01&end_date=2026-12-28&dish_id=34
+Authorization: Bearer <access-token>
+```
+
+The response contains `historical_votes_by_date`, `popular_dishes`, `recent_option_distribution`, average voting participation, winner trends, customer satisfaction, `demand_estimates`, and `estimate_vs_actual`. A demand item includes per-option `estimated_votes`, same-dish and prior sample counts, prior source, confidence, and an explanation. The owner dashboard displays analytics for the selected canteen; the chef dashboard displays analytics for the currently selected assigned canteen. Both include date-range controls and render empty/loading/error states.
 
 ## Data model
 

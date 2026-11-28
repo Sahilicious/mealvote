@@ -4,6 +4,7 @@ import type { Canteen, CanteenMember, CanteenPayload, CanteenQrCode, DailyMenu, 
 import { getErrorMessage } from '../utils/errors';
 import { displayDate, displayDateTime, nextPageNumber } from '../utils/format';
 import { Badge, Button, Card, Field, Notice, SectionHeading, SelectField, Spinner } from '../components/ui';
+import CanteenAnalyticsPanel from '../components/CanteenAnalyticsPanel';
 
 export default function OwnerDashboard({ isAdmin = false }: { isAdmin?: boolean }) {
   const [canteens, setCanteens] = useState<Page<Canteen> | null>(null);
@@ -184,6 +185,7 @@ function CanteenWorkspace({ canteen, onChanged }: { canteen: Canteen; onChanged:
         </Card>
       </div>
     </div>
+    <CanteenAnalyticsPanel canteenId={canteen.id} />
   </div>;
 }
 

@@ -4,6 +4,7 @@ import type { Canteen, DailyMenu, MealFeedback, Page, VoteResults } from '../typ
 import { getErrorMessage } from '../utils/errors';
 import { displayDate, displayDateTime, nextPageNumber } from '../utils/format';
 import { Badge, Button, Card, Field, Notice, SectionHeading, SelectField, Spinner } from '../components/ui';
+import CanteenAnalyticsPanel from '../components/CanteenAnalyticsPanel';
 
 export default function ChefDashboard() {
   const [canteensPage, setCanteensPage] = useState<Page<Canteen> | null>(null);
@@ -76,6 +77,7 @@ export default function ChefDashboard() {
           <p className="mt-3 text-xs text-stone-400">Feedback is shown without customer identities.</p>
         </div>}
       </Card>
+      <CanteenAnalyticsPanel canteenId={Number(selected)} />
     </>}
   </div>;
 }

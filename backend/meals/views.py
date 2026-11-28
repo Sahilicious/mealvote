@@ -13,7 +13,9 @@ from rest_framework.response import Response
 from io import BytesIO
 import base64
 import qrcode
+from datetime import timedelta
 from rest_framework.views import APIView
+from django.utils import timezone
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -31,9 +33,11 @@ from .menu_services import (
     visible_daily_menus,
 )
 from .feedback_services import FeedbackRuleError, save_menu_feedback
-from .models import Canteen, CanteenMembership, DailyMenu, MealFeedback, User
+from .analytics_services import build_canteen_analytics
+from .models import Canteen, CanteenMembership, DailyMenu, MealFeedback, MenuOption, User
 from .permissions import (
     CanManageCanteenFeedback,
+    CanAccessCanteenAnalytics,
     CanViewCanteen,
     CanViewDailyMenu,
     CanViewVoteResults,
@@ -46,6 +50,7 @@ from .serializers import (
     CanteenMemberSerializer,
     CanteenSerializer,
     CanteenStatusSerializer,
+    CanteenAnalyticsFilterSerializer,
     PublicCanteenSerializer,
     CastVoteSerializer,
     ChefResultsPageSerializer,
@@ -203,6 +208,47 @@ class CanteenQRCodeView(APIView):
             image.save(buffer, format="PNG")
             response["image_data_url"] = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
         return Response(response)
+
+
+class CanteenAnalyticsView(APIView):
+    permission_classes = [CanAccessCanteenAnalytics]
+
+    @extend_schema(
+        parameters=[CanteenAnalyticsFilterSerializer],
+        responses={200: dict},
+        description="Aggregate voting, winner, feedback, and historical-only demand estimate data for an authorized canteen.",
+    )
+    def get(self, request, canteen_id):
+        canteen = get_object_or_404(Canteen, pk=canteen_id)
+        self.check_object_permissions(request, canteen)
+
+        filters = CanteenAnalyticsFilterSerializer(data=request.query_params)
+        filters.is_valid(raise_exception=True)
+        values = filters.validated_data
+        today = timezone.localdate()
+        start_date = values.get("start_date", today - timedelta(days=89))
+        end_date = values.get("end_date", today + timedelta(days=30))
+        if start_date > end_date:
+            raise ValidationError({"end_date": "End date must be on or after start date."})
+        if (end_date - start_date).days > 366:
+            raise ValidationError({"end_date": "Date ranges cannot exceed 367 calendar days."})
+
+        dish_id = values.get("dish_id")
+        menu_id = values.get("menu_id")
+        if dish_id is not None and not MenuOption.objects.filter(
+            daily_menu__canteen=canteen, dish_id=dish_id
+        ).exists():
+            raise ValidationError({"dish_id": "This dish has not appeared on a menu for this canteen."})
+        if menu_id is not None and not DailyMenu.objects.filter(pk=menu_id, canteen=canteen).exists():
+            raise ValidationError({"menu_id": "This menu does not belong to the selected canteen."})
+
+        return Response(build_canteen_analytics(
+            canteen,
+            start_date=start_date,
+            end_date=end_date,
+            dish_id=dish_id,
+            menu_id=menu_id,
+        ))
 
 
 class PublicCanteenDetailView(generics.RetrieveAPIView):
