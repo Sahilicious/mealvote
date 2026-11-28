@@ -72,6 +72,12 @@ Run commands from the repository root unless noted otherwise.
 | POST | `/api/v1/auth/logout/` | Blacklist the submitted refresh token |
 | GET/PATCH | `/api/v1/auth/profile/` | Read or update the authenticated user's full name |
 | POST | `/api/v1/auth/change-password/` | Change password after confirming the current password |
+| GET/POST | `/api/v1/canteens/` | List visible canteens or create one as an owner/admin |
+| GET/PUT/PATCH | `/api/v1/canteens/{id}/` | View or update an accessible canteen |
+| PATCH | `/api/v1/canteens/{id}/status/` | Activate or deactivate an owned canteen |
+| POST | `/api/v1/canteens/{id}/chefs/` | Assign an active chef using `chef_id` |
+| DELETE | `/api/v1/canteens/{id}/chefs/{chef_id}/` | Remove an assigned chef |
+| GET | `/api/v1/canteens/{id}/members/` | List paginated canteen memberships (owner/admin) |
 | GET | `/api/schema/` | OpenAPI schema |
 | GET | `/api/docs/` | Swagger UI |
 

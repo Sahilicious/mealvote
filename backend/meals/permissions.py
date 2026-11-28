@@ -78,6 +78,33 @@ class IsAssignedChef(BasePermission):
         )
 
 
+class CanViewCanteen(BasePermission):
+    message = "This canteen is not available to this account."
+
+    def has_permission(self, request, view):
+        return _authenticated_user(request)
+
+    def has_object_permission(self, request, view, obj):
+        user = request.user
+        if user.role == User.Role.PLATFORM_ADMIN:
+            return True
+        canteen_id = _canteen_id_for_object(obj)
+        if not canteen_id:
+            return False
+        if user.role == User.Role.CANTEEN_OWNER:
+            return Canteen.objects.filter(pk=canteen_id, owner=user).exists()
+        if user.role == User.Role.CHEF:
+            return CanteenMembership.objects.filter(
+                canteen_id=canteen_id,
+                user=user,
+                role=CanteenMembership.Role.CHEF,
+            ).exists()
+        return bool(
+            user.role == User.Role.CUSTOMER
+            and Canteen.objects.filter(pk=canteen_id, is_active=True).exists()
+        )
+
+
 def filter_canteen_queryset(queryset, user, canteen_lookup="canteen"):
     """Scope list querysets as object permissions do not filter list endpoints."""
     if not user or not user.is_authenticated:

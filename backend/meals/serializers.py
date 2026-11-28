@@ -1,9 +1,11 @@
+import re
+
 from django.contrib.auth.password_validation import validate_password
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .models import User
+from .models import Canteen, CanteenMembership, User
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -91,3 +93,64 @@ class ChangePasswordSerializer(serializers.Serializer):
 
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField(write_only=True, trim_whitespace=False)
+
+
+class CanteenSerializer(serializers.ModelSerializer):
+    owner_name = serializers.CharField(source="owner.full_name", read_only=True)
+
+    class Meta:
+        model = Canteen
+        fields = (
+            "id",
+            "name",
+            "description",
+            "address",
+            "owner",
+            "owner_name",
+            "contact_number",
+            "is_active",
+            "created_at",
+        )
+        read_only_fields = ("id", "owner", "owner_name", "is_active", "created_at")
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("A canteen name is required.")
+        return value
+
+    def validate_address(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("A canteen address is required.")
+        return value
+
+    def validate_contact_number(self, value):
+        value = value.strip()
+        digits = re.sub(r"\D", "", value)
+        if not re.fullmatch(r"\+?[0-9][0-9\s().-]*", value) or not 7 <= len(digits) <= 15:
+            raise serializers.ValidationError("Enter a valid contact number.")
+        return value
+
+
+class CanteenStatusSerializer(serializers.Serializer):
+    is_active = serializers.BooleanField()
+
+
+class ChefAssignmentSerializer(serializers.Serializer):
+    chef_id = serializers.PrimaryKeyRelatedField(
+        source="chef",
+        queryset=User.objects.filter(role=User.Role.CHEF, is_active=True),
+    )
+
+
+class CanteenMemberSerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(source="user.id", read_only=True)
+    full_name = serializers.CharField(source="user.full_name", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+
+    class Meta:
+        model = CanteenMembership
+        fields = ("id", "user_id", "full_name", "email", "role", "created_at")
+        read_only_fields = fields
+

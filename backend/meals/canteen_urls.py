@@ -1,0 +1,23 @@
+from django.urls import path
+
+from .views import (
+    CanteenChefAssignmentView,
+    CanteenDetailView,
+    CanteenListCreateView,
+    CanteenMemberListView,
+    CanteenStatusView,
+)
+
+
+urlpatterns = [
+    path("", CanteenListCreateView.as_view(), name="canteen-list-create"),
+    path("<int:pk>/", CanteenDetailView.as_view(), name="canteen-detail"),
+    path("<int:canteen_id>/status/", CanteenStatusView.as_view(), name="canteen-status"),
+    path("<int:canteen_id>/chefs/", CanteenChefAssignmentView.as_view(), name="canteen-chef-assign"),
+    path(
+        "<int:canteen_id>/chefs/<int:chef_id>/",
+        CanteenChefAssignmentView.as_view(),
+        name="canteen-chef-remove",
+    ),
+    path("<int:canteen_id>/members/", CanteenMemberListView.as_view(), name="canteen-members"),
+]
