@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { mealvoteApi } from '../services/mealvoteApi';
 import type { Canteen, DailyMenu, MealFeedback, Page, Vote, VoteResults } from '../types/api';
 import { getErrorMessage, isNotFound } from '../utils/errors';
@@ -6,8 +7,9 @@ import { displayDate, displayDateTime, isPastDate, nextPageNumber } from '../uti
 import { Badge, Button, Card, Field, Notice, SectionHeading, Spinner } from '../components/ui';
 
 export default function CustomerDashboard() {
+  const [searchParams] = useSearchParams();
   const [canteens, setCanteens] = useState<Page<Canteen> | null>(null);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(() => searchParams.get('canteen') ?? '');
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [canteenPage, setCanteenPage] = useState(1);

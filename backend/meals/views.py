@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
@@ -8,6 +10,9 @@ from rest_framework.filters import SearchFilter
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from io import BytesIO
+import base64
+import qrcode
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -41,6 +46,7 @@ from .serializers import (
     CanteenMemberSerializer,
     CanteenSerializer,
     CanteenStatusSerializer,
+    PublicCanteenSerializer,
     CastVoteSerializer,
     ChefResultsPageSerializer,
     ChefAssignmentSerializer,
@@ -176,6 +182,55 @@ class CanteenDetailView(generics.RetrieveUpdateAPIView):
         if self.request.user.role == User.Role.CUSTOMER:
             return queryset.filter(is_active=True)
         return filter_canteen_queryset(queryset, self.request.user)
+
+
+class CanteenQRCodeView(APIView):
+    """Build a QR image on demand, so QR pixels are not duplicated in storage."""
+    permission_classes = [IsCanteenOwner]
+
+    @extend_schema(responses={200: dict})
+    def get(self, request, canteen_id):
+        canteen = get_object_or_404(Canteen, pk=canteen_id)
+        self.check_object_permissions(request, canteen)
+        frontend_base = getattr(settings, "FRONTEND_BASE_URL", "").rstrip("/")
+        if not frontend_base.startswith(("http://", "https://")):
+            raise ImproperlyConfigured("FRONTEND_BASE_URL must be an absolute HTTP(S) URL.")
+        public_url = f"{frontend_base}/canteens/{canteen.pk}"
+        response = {"canteen_id": canteen.pk, "url": public_url, "is_active": canteen.is_active, "image_data_url": None}
+        if canteen.is_active:
+            image = qrcode.make(public_url)
+            buffer = BytesIO()
+            image.save(buffer, format="PNG")
+            response["image_data_url"] = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+        return Response(response)
+
+
+class PublicCanteenDetailView(generics.RetrieveAPIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    serializer_class = PublicCanteenSerializer
+    queryset = Canteen.objects.filter(is_active=True)
+    lookup_url_kwarg = "canteen_id"
+
+
+class PublicCanteenMenuListView(generics.ListAPIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    serializer_class = DailyMenuReadSerializer
+    pagination_class = PageNumberPagination
+
+    def get_queryset(self):
+        canteen = get_object_or_404(Canteen, pk=self.kwargs["canteen_id"], is_active=True)
+        queryset = DailyMenu.objects.filter(
+            canteen=canteen,
+            status__in=(DailyMenu.Status.OPEN, DailyMenu.Status.CLOSED),
+        ).select_related("canteen").prefetch_related("options__dish")
+        if "date" in self.request.query_params:
+            menu_date = parse_date(self.request.query_params["date"])
+            if menu_date is None:
+                raise ValidationError({"date": "Use the YYYY-MM-DD date format."})
+            queryset = queryset.filter(menu_date=menu_date)
+        return queryset.order_by("-menu_date", "-id")
 
 
 class CanteenStatusView(APIView):

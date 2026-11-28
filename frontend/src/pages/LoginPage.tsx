@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getErrorMessage } from '../utils/errors';
 import { Button, Card, Field, Notice, Spinner } from '../components/ui';
@@ -7,16 +7,19 @@ import { Button, Card, Field, Notice, Spinner } from '../components/ui';
 export default function LoginPage() {
   const { user, loading, signIn } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedNext = searchParams.get('next');
+  const nextPath = requestedNext?.startsWith('/app/customer?canteen=') && !requestedNext.startsWith('//') ? requestedNext : '/app';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   if (loading) return <Spinner />;
-  if (user) return <Navigate to="/app" replace />;
+  if (user) return <Navigate to={nextPath} replace />;
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(''); setBusy(true);
-    try { await signIn(email, password); navigate('/app', { replace: true }); }
+    try { await signIn(email, password); navigate(nextPath, { replace: true }); }
     catch (requestError) { setError(getErrorMessage(requestError)); }
     finally { setBusy(false); }
   }

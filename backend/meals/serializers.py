@@ -135,6 +135,14 @@ class CanteenSerializer(serializers.ModelSerializer):
         return value
 
 
+class PublicCanteenSerializer(serializers.ModelSerializer):
+    """Public fields shown to a diner; never exposes owner account details."""
+
+    class Meta:
+        model = Canteen
+        fields = ("id", "name", "description", "address", "contact_number", "is_active", "created_at")
+        read_only_fields = fields
+
 class CanteenStatusSerializer(serializers.Serializer):
     is_active = serializers.BooleanField()
 

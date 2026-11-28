@@ -7,6 +7,7 @@ import RegisterPage from './pages/RegisterPage';
 import CustomerDashboard from './pages/CustomerDashboard';
 import OwnerDashboard from './pages/OwnerDashboard';
 import ChefDashboard from './pages/ChefDashboard';
+import PublicCanteenPage from './pages/PublicCanteenPage';
 import type { ReactNode } from 'react';
 
 function RequireRole({ roles, children }: { roles: Array<'platform_admin' | 'canteen_owner' | 'chef' | 'customer'>; children: ReactNode }) {
@@ -42,6 +43,7 @@ export default function App() {
     <Route path="/" element={<LandingPage />} />
     <Route path="/login" element={<LoginPage />} />
     <Route path="/register" element={<RegisterPage />} />
+    <Route path="/canteens/:canteenId" element={<PublicCanteenPage />} />
     <Route element={<ProtectedRoute />}>
       <Route element={<AppLayout />}>
         <Route path="/app" element={<RoleHome />} />

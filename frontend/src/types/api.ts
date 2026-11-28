@@ -34,6 +34,15 @@ export interface Canteen {
   created_at: string;
 }
 
+export type PublicCanteen = Pick<Canteen, 'id' | 'name' | 'description' | 'address' | 'contact_number' | 'is_active' | 'created_at'>;
+
+export interface CanteenQrCode {
+  canteen_id: number;
+  url: string;
+  is_active: boolean;
+  image_data_url: string | null;
+}
+
 export interface CanteenPayload {
   name: string;
   description: string;

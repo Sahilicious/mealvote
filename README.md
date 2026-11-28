@@ -7,6 +7,7 @@ MealVote is a full-stack smart canteen meal planning and demand management syste
 - `backend/` is an independent Django project. `config/` holds application configuration and routes; `health/` contains the public API health check.
 - `frontend/` is an independent Vite React application. Its page is composed in React and styled with Tailwind CSS. Axios and React Router are included for future API and page work.
 - PostgreSQL runs as a locally installed service. Django reads credentials and allowed origins from environment variables.
+- Canteen QR images are generated on request by the Django API; only the canteen's existing stable numeric ID is used in the public URL.
 - Swagger UI is served by Django at `/api/docs/` and the OpenAPI schema at `/api/schema/`.
 
 ## Prerequisites
@@ -19,7 +20,7 @@ MealVote is a full-stack smart canteen meal planning and demand management syste
 
 Run commands from the repository root unless noted otherwise.
 
-1. Copy `.env.example` to `.env`, then set your local database password and a Django secret key. Ensure the database host and port match your PostgreSQL installation. This setup uses port `2003`.
+1. Copy `.env.example` to `.env`, then set your local database password and a Django secret key. Ensure the database host and port match your PostgreSQL installation. This setup uses port `2003`. `FRONTEND_BASE_URL` defaults to `http://localhost:5173` for local development; set it to the deployed frontend's canonical HTTPS origin in production before generating or printing QR codes. Keep this as a backend environment variable, not a `VITE_` variable.
 2. Create a PostgreSQL user and database. From `psql` as a PostgreSQL administrator, run:
 
    ```sh
@@ -67,6 +68,7 @@ Run commands from the repository root unless noted otherwise.
 - Customers can register and sign in, browse and search active canteens, view published menus, vote or change their vote before the API deadline, and see aggregate results when the API permits. After a meal date, they can submit or edit their own feedback.
 - Canteen owners can manage their canteens, assign or remove chefs, create and edit draft menus, publish them, and review vote results and paginated feedback.
 - Chefs can view their assigned canteens, published menus, aggregate results, and feedback. Platform administrators get the canteen management workspace exposed by existing backend routes.
+- Every active canteen has a stable QR code that opens `/canteens/{canteen_id}` on the configured frontend. Owners can view and download the PNG from the canteen workspace. The QR image is generated dynamically and is not stored in PostgreSQL. The public page shows active canteen details and published menus; customers sign in to vote.
 - JWT access tokens are attached to API requests. When a request receives `401`, the frontend uses the rotating refresh endpoint and retries once; logout submits the refresh token for backend blacklisting.
 
 The backend currently has no dish catalogue or chef directory API. Menu forms therefore accept existing dish IDs, and chef assignment accepts a chef's user ID; those records must already exist. Backend permissions and validation remain authoritative.
@@ -113,6 +115,9 @@ The command is deliberately additive and has no `--reset-demo` option. The schem
 | POST | `/api/v1/canteens/{id}/chefs/` | Assign an active chef using `chef_id` |
 | DELETE | `/api/v1/canteens/{id}/chefs/{chef_id}/` | Remove an assigned chef |
 | GET | `/api/v1/canteens/{id}/members/` | List paginated canteen memberships (owner/admin) |
+| GET | `/api/v1/canteens/{id}/qr/` | Generate an active canteen's QR image and public URL (owner/admin) |
+| GET | `/api/v1/public/canteens/{id}/` | Public details for an active canteen (does not expose owner account details) |
+| GET | `/api/v1/public/canteens/{id}/menus/` | Paginated published menus for an active canteen; accepts `?date=YYYY-MM-DD` |
 | GET/POST | `/api/v1/canteens/{id}/menus/` | List menus or create a four-dish draft menu |
 | GET/PATCH/DELETE | `/api/v1/menus/{id}/` | View, update a draft, or delete a permitted menu |
 | POST | `/api/v1/menus/{id}/publish/` | Publish a draft menu for voting |

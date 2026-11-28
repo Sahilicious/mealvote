@@ -8,6 +8,7 @@ from .views import (
     CanteenListCreateView,
     CanteenMemberListView,
     CanteenStatusView,
+    CanteenQRCodeView,
 )
 
 
@@ -15,6 +16,7 @@ urlpatterns = [
     path("", CanteenListCreateView.as_view(), name="canteen-list-create"),
     path("<int:canteen_id>/menus/", CanteenDailyMenuListCreateView.as_view(), name="canteen-menu-list-create"),
     path("<int:canteen_id>/feedback/", CanteenFeedbackListView.as_view(), name="canteen-feedback"),
+    path("<int:canteen_id>/qr/", CanteenQRCodeView.as_view(), name="canteen-qr"),
     path("<int:pk>/", CanteenDetailView.as_view(), name="canteen-detail"),
     path("<int:canteen_id>/status/", CanteenStatusView.as_view(), name="canteen-status"),
     path("<int:canteen_id>/chefs/", CanteenChefAssignmentView.as_view(), name="canteen-chef-assign"),

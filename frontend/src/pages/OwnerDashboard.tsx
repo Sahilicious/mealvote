@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { mealvoteApi } from '../services/mealvoteApi';
-import type { Canteen, CanteenMember, CanteenPayload, DailyMenu, MealFeedback, Page, VoteResults } from '../types/api';
+import type { Canteen, CanteenMember, CanteenPayload, CanteenQrCode, DailyMenu, MealFeedback, Page, VoteResults } from '../types/api';
 import { getErrorMessage } from '../utils/errors';
 import { displayDate, displayDateTime, nextPageNumber } from '../utils/format';
 import { Badge, Button, Card, Field, Notice, SectionHeading, SelectField, Spinner } from '../components/ui';
@@ -89,6 +89,7 @@ function CanteenWorkspace({ canteen, onChanged }: { canteen: Canteen; onChanged:
   const [results, setResults] = useState<Record<number, VoteResults>>({});
   const [feedbackDate, setFeedbackDate] = useState('');
   const [feedbackRating, setFeedbackRating] = useState('');
+  const [qrCode, setQrCode] = useState<CanteenQrCode | null>(null);
 
   async function reload(menuPage = 1) {
     setLoading(true); setError('');
@@ -99,6 +100,11 @@ function CanteenWorkspace({ canteen, onChanged }: { canteen: Canteen; onChanged:
     finally { setLoading(false); }
   }
   useEffect(() => { void reload(); }, [canteen.id]);
+  useEffect(() => {
+    let active = true;
+    mealvoteApi.canteenQrCode(canteen.id).then((result) => { if (active) setQrCode(result); }).catch((requestError) => { if (active) setError(getErrorMessage(requestError)); });
+    return () => { active = false; };
+  }, [canteen.id, canteen.is_active]);
 
   async function saveDetails(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
@@ -154,6 +160,9 @@ function CanteenWorkspace({ canteen, onChanged }: { canteen: Canteen; onChanged:
           <Field label="Description" value={details.description} onChange={(e) => setDetails({ ...details, description: e.target.value })} />
           <Button type="submit" disabled={busy}>Save details</Button>
         </form></Card>
+        <Card><SectionHeading title="Canteen QR code" description="Customers can scan this stable link to open the public menu page." />
+          {qrCode?.image_data_url ? <div className="flex flex-wrap items-center gap-4"><img src={qrCode.image_data_url} alt={`QR code for ${canteen.name}`} className="h-36 w-36 rounded-xl border border-stone-200 p-2" /><div className="min-w-0"><p className="break-all text-sm text-stone-600">{qrCode.url}</p><a href={qrCode.image_data_url} download={`mealvote-canteen-${canteen.id}-qr.png`} className="mt-3 inline-flex min-h-10 items-center rounded-xl bg-leaf px-4 py-2 text-sm font-semibold text-white">Download PNG</a></div></div> : qrCode ? <p className="text-sm text-stone-500">Activate this canteen to generate its customer QR code.</p> : <Spinner label="Preparing QR code…" />}
+        </Card>
         <Card><SectionHeading title="Kitchen team" description="Assign using the chef’s existing user ID." />
           <form onSubmit={assignChef} className="grid gap-3 sm:grid-cols-[1fr_auto]"><Field label="Chef user ID" type="number" min="1" required value={chefId} onChange={(e) => setChefId(e.target.value)} placeholder="Example: 12" /><Button type="submit" disabled={busy} className="self-end">Assign chef</Button></form>
           {loading ? <Spinner label="Loading team…" /> : members.length ? <div className="mt-4 divide-y divide-stone-100">{members.map((member) => <div key={member.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-sm font-medium">{member.full_name}</p><p className="text-xs text-stone-500">User #{member.user_id} · {member.role}</p></div>{member.role === 'chef' && <Button variant="danger" className="min-h-9 px-3" disabled={busy} onClick={() => void removeChef(member.user_id)}>Remove</Button>}</div>)}</div> : <p className="mt-4 text-sm text-stone-500">No team members yet.</p>}
